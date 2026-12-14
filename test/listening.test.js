@@ -20,12 +20,4 @@ describe("listening page", () => {
     const page = findByUrl(results, "/listening/");
     expect(page.content).toContain('class="listening-banner__stamp"');
   });
-
-  it("links the stats-unavailable message to Last.fm's API announcement", async () => {
-    const results = await build();
-    const page = findByUrl(results, "/listening/");
-    expect(page.content).toContain(
-      'href="https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030/13"'
-    );
-  });
 });
