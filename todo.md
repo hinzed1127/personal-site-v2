@@ -29,6 +29,8 @@
   - album/song highlights
   - weekly/monthly stats (via Last.fm)
   - currently playing (via Last.fm)
+  - [ ] better math for listening stats: top albums are inflated by albums with more tracks, compared to an equally long album with fewer tracks. Brainstorm how to improve this.
+  - [ ] improve the first-time loading state so "recently played" and "listening stats" don't dramatically expand
 - add biome.js for linting and formatting
 
 ## Optional to-dos I haven't decided if I want yet
@@ -37,7 +39,7 @@
 
 ## More recent (6/2/26)
 - [ ] Instagram-style image carousel on posts when multiple photos are posted together
-- fix failing tests (or remove if they're not needed?)
+- [x] fix failing tests (or remove if they're not needed?)
 - `/travel` page that has travel logs. Could also just make this a tagged blog post
 - Add openstories elements. More at:
   - [muan/site: My personal site ✌🏼.](https://github.com/muan/site)
