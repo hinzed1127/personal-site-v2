@@ -4,11 +4,12 @@ import { execSync } from "child_process";
 import { createInterface } from "readline";
 import { writeFileSync } from "fs";
 import { join } from "path";
+import { todayISO } from "./new-content-entry.ts";
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 const ask = (q: string) => new Promise<string>((res) => rl.question(q, res));
 
-const date = new Date().toISOString().slice(0, 10);
+const date = todayISO();
 
 const rawSlug = await ask("File name slug (kebab-case, no date prefix): ");
 const title = await ask("Post title (for frontmatter): ");

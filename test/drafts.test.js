@@ -1,33 +1,14 @@
 import { describe, it, expect } from "vitest";
-import Eleventy from "@11ty/eleventy";
-
-async function build(env = "") {
-  const prevEnv = process.env.ELEVENTY_ENV;
-  process.env.ELEVENTY_ENV = env;
-
-  try {
-    const elev = new Eleventy("./", "./_site", {
-      quietMode: true,
-    });
-
-    const results = await elev.toJSON();
-    return results;
-  } finally {
-    if (prevEnv === undefined) {
-      delete process.env.ELEVENTY_ENV;
-    } else {
-      process.env.ELEVENTY_ENV = prevEnv;
-    }
-  }
-}
-
-function findByUrl(results, url) {
-  return results.find((r) => r.url === url);
-}
+import { build, findByUrl } from "./helpers.js";
 
 describe("draft posts", () => {
+  it("excludes draft posts when ELEVENTY_ENV is unset", async () => {
+    const results = await build(null);
+    expect(findByUrl(results, "/posts/test-draft-fixture/")).toBeUndefined();
+  });
+
   it("includes draft posts in dev builds", async () => {
-    const results = await build("");
+    const results = await build();
     const draftPost = findByUrl(
       results,
       "/posts/test-draft-fixture/"
@@ -57,7 +38,7 @@ describe("draft posts", () => {
   });
 
   it("includes draft posts in the post list page in dev", async () => {
-    const results = await build("");
+    const results = await build();
     const postsPage = findByUrl(results, "/posts/");
     expect(postsPage).toBeDefined();
     expect(postsPage.content).toContain("Test Draft Fixture");
@@ -71,13 +52,13 @@ describe("draft posts", () => {
   });
 
   it("shows [DRAFT] label in post list in dev", async () => {
-    const results = await build("");
+    const results = await build();
     const postsPage = findByUrl(results, "/posts/");
     expect(postsPage.content).toContain("[DRAFT]");
   });
 
   it("shows [DRAFT] label on draft post page in dev", async () => {
-    const results = await build("");
+    const results = await build();
     const draftPost = findByUrl(
       results,
       "/posts/test-draft-fixture/"
@@ -93,7 +74,7 @@ describe("draft posts", () => {
   });
 
   it("does not show [DRAFT] label on non-draft post pages in dev", async () => {
-    const results = await build("");
+    const results = await build();
     const nonDraftPosts = results.filter(
       (r) =>
         typeof r.url === "string" &&

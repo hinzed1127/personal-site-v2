@@ -10,6 +10,7 @@ bun run build     # Build static site → _site/
 bun run test      # Run vitest test suite
 bun run add-post  # Scaffold a new blog post
 bun run add-link  # Scaffold a new link
+bun run add-quote # Scaffold a new quote (source defaults to the page title)
 bun run add-album # Scaffold a new album entry
 ```
 
@@ -17,6 +18,7 @@ bun run add-album # Scaffold a new album entry
 
 - `posts/` — blog posts (Markdown)
 - `links/` — link collection entries
+- `quotes/` — quote entries; interleaved with links by date on `/links/` via the `linkStream` collection
 - `listening/` — music listening entries
 - `_includes/` — Liquid templates (base.liquid, post.liquid, etc.)
 - `_data/` — Eleventy global data (metadata.json, listening.ts)
@@ -58,7 +60,7 @@ Design specs live in `docs/superpowers/specs/` and are gitignored — do not com
 
 ## Gotchas
 
-- Posts with `draft: true` in frontmatter are excluded from production builds but visible in dev
+- Entries with `draft: true` in frontmatter are only built when `ELEVENTY_ENV=development` (set by `bun run start` and the tests). Every other build, including Netlify production and deploy previews, excludes them, so production safety does not depend on any host setting
 
 ## Post tags
 

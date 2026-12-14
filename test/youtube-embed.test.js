@@ -3,6 +3,7 @@ import Eleventy from "@11ty/eleventy";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { build, findByUrl } from "./helpers.js";
 
 // Must live outside the input dir ("./"), or parallel builds in other test files
 // pick up its files as input and fail.
@@ -25,26 +26,6 @@ async function buildToFilesystem(env = "") {
       process.env.ELEVENTY_ENV = prevEnv;
     }
   }
-}
-
-async function build(env = "") {
-  const prevEnv = process.env.ELEVENTY_ENV;
-  process.env.ELEVENTY_ENV = env;
-  try {
-    const elev = new Eleventy("./", "./_site", { quietMode: true });
-    const results = await elev.toJSON();
-    return results;
-  } finally {
-    if (prevEnv === undefined) {
-      delete process.env.ELEVENTY_ENV;
-    } else {
-      process.env.ELEVENTY_ENV = prevEnv;
-    }
-  }
-}
-
-function findByUrl(results, url) {
-  return results.find((r) => r.url === url);
 }
 
 describe("youtube embed", () => {

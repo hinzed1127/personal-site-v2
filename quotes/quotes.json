@@ -1,0 +1,6 @@
+{
+  "layout": "quote.liquid",
+  "permalink": "/quotes/{{ page.inputPath | split: '/' | last | remove: '.md' }}/",
+  "tags": ["stream"],
+  "entryType": "quote"
+}

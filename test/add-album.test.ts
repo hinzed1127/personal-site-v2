@@ -1,24 +1,6 @@
 // test/add-album.test.ts
 import { describe, it, expect } from "vitest";
-import { toSlug, buildFrontmatter } from "../scripts/add-album.ts";
-
-describe("toSlug", () => {
-  it("lowercases and replaces spaces with hyphens", () => {
-    expect(toSlug("How You Been")).toBe("how-you-been");
-  });
-
-  it("strips non-alphanumeric characters", () => {
-    expect(toSlug("AIN'T NO DAMN WAY!")).toBe("ain-t-no-damn-way");
-  });
-
-  it("collapses multiple hyphens", () => {
-    expect(toSlug("Hello   World")).toBe("hello-world");
-  });
-
-  it("trims leading and trailing hyphens", () => {
-    expect(toSlug("  Hello ")).toBe("hello");
-  });
-});
+import { buildFrontmatter } from "../scripts/add-album.ts";
 
 describe("buildFrontmatter", () => {
   it("produces valid frontmatter with all fields", () => {

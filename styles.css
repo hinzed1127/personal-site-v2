@@ -232,6 +232,25 @@ ul.posts-list {
   padding: 0;
 }
 
+.stream-entry {
+  padding: 1.25rem 0;
+  border-bottom: 2px solid var(--lavender);
+}
+
+.stream-entry__meta {
+  font-size: 0.85rem;
+  color: var(--dark-gray);
+
+  a {
+    margin-left: 0.25rem;
+    text-decoration: none;
+  }
+}
+
+.quote-attribution {
+  margin-top: 0;
+}
+
 .post-navigation {
   margin-top: 40px;
   padding-top: 20px;
