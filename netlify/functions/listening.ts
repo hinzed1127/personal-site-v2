@@ -20,6 +20,7 @@ export default async function handler(_req: Request, _ctx: Context): Promise<Res
       headers: { "Content-Type": "application/json" },
     });
   } catch (err) {
+    console.error(err);
     return new Response(
       JSON.stringify({ error: "Failed to fetch listening data" }),
       { status: 200, headers: { "Content-Type": "application/json" } }

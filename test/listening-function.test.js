@@ -5,6 +5,7 @@ import {
   parseTopArtists,
   parseTopAlbums,
 } from "../netlify/functions/listening.ts";
+import { throwIfLastfmError } from "../lib/lastfm.ts";
 
 const makeTrack = (name, artist, album, uts, nowplaying = false) => ({
   name,
@@ -101,5 +102,19 @@ describe("parseTopAlbums", () => {
         url: "",
       },
     ]);
+  });
+});
+
+describe("throwIfLastfmError", () => {
+  it("throws with Last.fm's error code when the response is an error", () => {
+    const data = {
+      error: 33,
+      message: "Pro Required - The owner of this API key must have an active Pro subscription to call this method",
+    };
+    expect(() => throwIfLastfmError(data)).toThrow("Last.fm error 33");
+  });
+
+  it("does not throw for a successful response", () => {
+    expect(() => throwIfLastfmError({ topartists: { artist: [] } })).not.toThrow();
   });
 });

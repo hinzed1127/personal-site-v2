@@ -458,7 +458,7 @@ article lite-youtube {
 
 .listening-sidebar__error {
   font-size: 0.85rem;
-  color: var(--gray);
+  color: var(--black);
 }
 
 .listening-sidebar__loading {
