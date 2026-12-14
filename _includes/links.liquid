@@ -14,7 +14,7 @@ layout: base.liquid
     {% assign excerpt = body | streamExcerpt %}
     <p><strong><a href="{{ entry.data.link }}" target="_blank" rel="noopener">{{ entry.data.title | escape }}</a></strong> ({{ entry.data.link | hostname }})</p>
     {{ excerpt }}
-    {% if excerpt != body %}<p><a href="{{ entry.url }}">continue reading →</a></p>{% endif %}
+    {% if excerpt != body %}<p><a href="{{ entry.url }}">Continue reading →</a></p>{% endif %}
   {% endif %}
   <div class="stream-entry__meta">
     <time datetime="{{ entry.date | date: '%Y-%m-%d', 'utc' }}">{{ entry.date | date: '%b %d, %Y', 'utc' }}</time>

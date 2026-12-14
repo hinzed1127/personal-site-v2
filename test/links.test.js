@@ -53,9 +53,7 @@ describe("links page", () => {
   });
 
   it("serves real quotes at /quotes/<filename>/", async () => {
-    const quotePages = (await build()).filter(
-      r => typeof r.url === "string" && r.inputPath.startsWith("./quotes/")
-    );
+    const quotePages = (await build()).filter(r => typeof r.url === "string" && r.inputPath.startsWith("./quotes/"));
     for (const page of quotePages) {
       const filename = page.inputPath.split("/").pop().replace(/\.md$/, "");
       expect(page.url).toBe(`/quotes/${filename}/`);
@@ -79,13 +77,13 @@ describe("links stream", () => {
     expect(quote).toContain(QUOTE_ATTRIBUTION);
     expect(quote).toContain("Fixture commentary.");
     expect(quote).toContain(`href="${QUOTE_URL}"`);
-    expect(quote).not.toContain("continue reading");
+    expect(quote).not.toContain("Continue reading");
   });
 
   it("links each title out to the article, HTML-escaped", async () => {
     const index = findByUrl(await build(), "/links/");
     expect(index.content).toContain(
-      '<a href="https://example.com/fixture-long" target="_blank" rel="noopener">Fixture &lt;Long&gt; &amp; Link</a>'
+      '<a href="https://example.com/fixture-long" target="_blank" rel="noopener">Fixture &lt;Long&gt; &amp; Link</a>',
     );
   });
 
@@ -101,13 +99,13 @@ describe("links stream", () => {
     expect(entry).toContain("Fixture opener.");
     expect(entry).toContain("Fixture second paragraph");
     expect(entry).not.toContain("Fixture closing paragraph");
-    expect(entry).toContain(`<a href="${LONG_LINK_URL}">continue reading →</a>`);
+    expect(entry).toContain(`<a href="${LONG_LINK_URL}">Continue reading →</a>`);
   });
 
   it("shows short entries in full, without a continue-reading link", async () => {
     const entry = entryHtml(findByUrl(await build(), "/links/"), "Fixture Short Link");
     expect(entry).toContain("Fixture short body, shown in full.");
-    expect(entry).not.toContain("continue reading");
+    expect(entry).not.toContain("Continue reading");
   });
 });
 
