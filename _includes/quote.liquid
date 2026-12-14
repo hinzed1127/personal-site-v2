@@ -1,0 +1,11 @@
+---
+layout: base.liquid
+---
+
+<div class="link-post">
+  {% render "quote-body.liquid", quote: quote, source: source, source_url: source_url %}
+  <time datetime="{{ date | date: '%Y-%m-%d', 'utc' }}">{{ date | date: '%b %d, %Y', 'utc' }}</time>
+</div>
+<hr class="link-header-divider">
+
+{{ content }}

@@ -4,13 +4,7 @@ import { writeFileSync } from "fs";
 import { join } from "path";
 import { createInterface } from "readline";
 import { execSync } from "child_process";
-
-export function toSlug(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-}
+import { toSlug, todayISO } from "./new-content-entry.ts";
 
 export interface AlbumEntry {
   title: string;
@@ -68,7 +62,7 @@ if (import.meta.main) {
   const artist = (await prompt(rl, "Artist: ")).trim();
   const title = (await prompt(rl, "Album title: ")).trim();
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
   const dateInput = (await prompt(rl, `Date [${today}]: `)).trim();
   const date = dateInput || today;
 

@@ -4,11 +4,21 @@ layout: base.liquid
 
 {{ content }}
 
-{% for link in collections.links %}
-<div>
-  <ul class="posts-list">
-    <strong><a href="{{ link.url }}">{{ link.data.title }}</a></strong>
-    <div>{{ link.data.date | date: '%b %d, %Y', 'utc' }}</div>
-  </ul>
+{% for entry in collections.linkStream %}
+{% assign body = entry.content | strip %}
+<div class="stream-entry">
+  {% if entry.data.entryType == "quote" %}
+    {% render "quote-body.liquid", quote: entry.data.quote, source: entry.data.source, source_url: entry.data.source_url %}
+    {{ body }}
+  {% else %}
+    {% assign excerpt = body | streamExcerpt %}
+    <p><strong><a href="{{ entry.data.link }}" target="_blank" rel="noopener">{{ entry.data.title | escape }}</a></strong> ({{ entry.data.link | hostname }})</p>
+    {{ excerpt }}
+    {% if excerpt != body %}<p><a href="{{ entry.url }}">continue reading →</a></p>{% endif %}
+  {% endif %}
+  <div class="stream-entry__meta">
+    <time datetime="{{ entry.date | date: '%Y-%m-%d', 'utc' }}">{{ entry.date | date: '%b %d, %Y', 'utc' }}</time>
+    <a href="{{ entry.url }}" title="Permalink">¶</a>
+  </div>
 </div>
 {% endfor %}

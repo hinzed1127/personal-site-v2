@@ -4,7 +4,7 @@ link: https://blog.val.town/slow-mode
 date: 2026-05-24
 ---
 
-While I haven't yet gotten around to using [Val Town](https://www.val.town/) myself, I've had my eye on it thanks to Tom MacWright, the CTO of Val Town's small team and whose [own blog]([macwright.com](https://macwright.com/)) I've enjoyed reading for a while. After reading this small post on Val Town's own excellent blog, I'm much more interested in trying it out.
+While I haven't yet gotten around to using [Val Town](https://www.val.town/) myself, I've had my eye on it thanks to Tom MacWright, the CTO of Val Town's small team and whose [own blog](https://macwright.com/) I've enjoyed reading for a while. After reading this small post on Val Town's own excellent blog, I'm much more interested in trying it out.
 
 The post discusses the idea of prompting Claude and other agents into what they're calling "Slow Mode", in which human learning and decision making is prioritized over speed and productivity. This really gets to the heart of the existential questions that I, along with many other programmers, am having:
 

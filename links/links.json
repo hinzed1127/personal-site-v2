@@ -1,4 +1,6 @@
 {
   "layout": "link.liquid",
-  "permalink": "/links/{{ title | slugify }}/"
+  "permalink": "/links/{{ title | slugify }}/",
+  "tags": ["stream"],
+  "entryType": "link"
 }

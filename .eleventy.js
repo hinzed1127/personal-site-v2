@@ -4,17 +4,31 @@ import anchor from "markdown-it-anchor";
 import feedPlugin from "@11ty/eleventy-plugin-rss";
 import footnote from "markdown-it-footnote";
 import Shiki from "markdown-it-shiki";
+import { RenderPlugin } from "@11ty/eleventy";
+import { streamExcerpt } from "./lib/stream-excerpt.js";
 
 export default function (config) {
-  const isProduction = process.env.ELEVENTY_ENV === "production";
+  // Drafts are shown only when a build explicitly opts in (`bun run start` and the
+  // tests set ELEVENTY_ENV=development). Every other build, including one on a
+  // host that never heard of ELEVENTY_ENV, is a production build.
+  const isDev = process.env.ELEVENTY_ENV === "development";
+  const isProduction = !isDev;
 
-  config.addGlobalData("isDev", !isProduction);
+  config.addGlobalData("isDev", isDev);
 
   config.addFilter("hostname", url => new URL(url).hostname);
   config.addFilter("displayTags", tags => (tags ?? []).filter(t => t !== "post"));
+  config.addFilter("streamExcerpt", streamExcerpt);
 
-  config.addCollection("links", collectionApi => {
-    return collectionApi.getFilteredByGlob("links/*.md").sort((a, b) => b.date - a.date);
+  // Links and quotes interleaved by date for the /links/ stream. Entries join it
+  // with the "stream" tag (set in links/links.json and quotes/quotes.json, and by
+  // the test fixtures). A links-only or quotes-only page can filter this on
+  // `entry.data.entryType`.
+  config.addCollection("linkStream", collectionApi => {
+    return collectionApi
+      .getFilteredByTag("stream")
+      .filter(entry => (isProduction ? !entry.data.draft : true))
+      .sort((a, b) => b.date - a.date);
   });
 
   config.addCollection("listening", collectionApi => {
@@ -35,6 +49,8 @@ export default function (config) {
       return data.permalink;
     },
   });
+
+  config.addPlugin(RenderPlugin);
 
   config.addPassthroughCopy("styles.css");
   config.addPassthroughCopy("images");
