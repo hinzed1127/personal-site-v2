@@ -47,6 +47,15 @@ function extractImage(images: Array<{ "#text": string; size: string }>): string 
   return images?.find((i) => i.size === "extralarge")?.["#text"] ?? images?.find((i) => i.size === "large")?.["#text"] ?? "";
 }
 
+// Last.fm reports failures (bad key, Pro required, etc.) as a JSON body with
+// `error` and `message` fields. Without this check the parsers below would
+// quietly turn those bodies into empty results.
+export function throwIfLastfmError(data: any): void {
+  if (data?.error) {
+    throw new Error(`Last.fm error ${data.error}: ${data.message}`);
+  }
+}
+
 export function parseRecentTracks(data: any): {
   nowPlaying: NowPlayingTrack | null;
   recentTrack: RecentTrack | null;
@@ -108,6 +117,8 @@ export async function fetchListeningData(apiKey: string, username: string): Prom
       fetch(lastfmUrl("user.getTopAlbums", { period: "7day", limit: "5" }, apiKey, username)).then((r) => r.json()),
       fetch(lastfmUrl("user.getTopAlbums", { period: "1month", limit: "5" }, apiKey, username)).then((r) => r.json()),
     ]);
+
+  [recentData, artistsWeek, artistsMonth, albumsWeek, albumsMonth].forEach(throwIfLastfmError);
 
   const { nowPlaying, recentTrack } = parseRecentTracks(recentData);
 

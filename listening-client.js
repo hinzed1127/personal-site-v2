@@ -125,7 +125,11 @@ if (typeof document !== "undefined") {
       saveCache(data);
       renderAll(data);
     } catch (_err) {
-      if (!buildData && !loadCache()) {
+      // Build-time stats come from a successful build, so keep them. Cached
+      // stats can be arbitrarily old (or empty) during a long outage, so they
+      // don't suppress the error.
+      if (!buildData) {
+        sidebarContent.hidden = true;
         sidebarError.hidden = false;
       }
     } finally {
