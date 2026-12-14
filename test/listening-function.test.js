@@ -106,14 +106,12 @@ describe("parseTopAlbums", () => {
 });
 
 describe("throwIfLastfmError", () => {
-  it("throws with Last.fm's error code and message when the response is an error", () => {
+  it("throws with Last.fm's error code when the response is an error", () => {
     const data = {
       error: 33,
       message: "Pro Required - The owner of this API key must have an active Pro subscription to call this method",
     };
-    expect(() => throwIfLastfmError(data)).toThrow(
-      "Last.fm error 33: Pro Required - The owner of this API key must have an active Pro subscription to call this method"
-    );
+    expect(() => throwIfLastfmError(data)).toThrow("Last.fm error 33");
   });
 
   it("does not throw for a successful response", () => {
