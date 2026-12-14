@@ -1,9 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import Eleventy from "@11ty/eleventy";
 import fs from "fs";
+import os from "os";
 import path from "path";
 
-const outputDir = "./_site-test-vendor";
+// Must live outside the input dir ("./"), or parallel builds in other test files
+// pick up its files as input and fail.
+const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-embed-"));
 
 async function buildToFilesystem(env = "") {
   const prevEnv = process.env.ELEVENTY_ENV;
@@ -70,7 +73,7 @@ describe("youtube embed", () => {
       const results = await build();
       const post = findByUrl(
         results,
-        "/posts/regular-reflections-3-a-terrible-horrible-no-good-very-bad-month/"
+        "/posts/a-terrible-horrible-no-good-very-bad-month/"
       );
       expect(post.content).toContain(
         '<link rel="stylesheet" href="/vendor/lite-yt-embed.css">'
@@ -81,7 +84,7 @@ describe("youtube embed", () => {
       const results = await build();
       const post = findByUrl(
         results,
-        "/posts/regular-reflections-3-a-terrible-horrible-no-good-very-bad-month/"
+        "/posts/a-terrible-horrible-no-good-very-bad-month/"
       );
       expect(post.content).toContain(
         '<script defer src="/vendor/lite-yt-embed.js"></script>'
@@ -117,7 +120,7 @@ describe("youtube embed", () => {
       const results = await build();
       const post = findByUrl(
         results,
-        "/posts/regular-reflections-3-a-terrible-horrible-no-good-very-bad-month/"
+        "/posts/a-terrible-horrible-no-good-very-bad-month/"
       );
       expect(post.content).toContain('<lite-youtube videoid="DfTBhrkae74">');
     });
@@ -126,7 +129,7 @@ describe("youtube embed", () => {
       const results = await build();
       const post = findByUrl(
         results,
-        "/posts/regular-reflections-3-a-terrible-horrible-no-good-very-bad-month/"
+        "/posts/a-terrible-horrible-no-good-very-bad-month/"
       );
       expect(post.content).toContain(
         'href="https://youtube.com/watch?v=DfTBhrkae74"'
