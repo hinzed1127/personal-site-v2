@@ -1,23 +1,24 @@
 import type { Context } from "@netlify/functions";
-import { fetchListeningData } from "../../lib/lastfm.ts";
-
-export type { NowPlayingTrack, RecentTrack, TopArtist, TopAlbum, ListeningResponse } from "../../lib/lastfm.ts";
-export { parseRecentTracks, parseTopArtists, parseTopAlbums } from "../../lib/lastfm.ts";
+import { configFromEnv, fetchListeningData } from "../../lib/listenbrainz.ts";
 
 export default async function handler(_req: Request, _ctx: Context): Promise<Response> {
-  const apiKey = process.env.LASTFM_API_KEY;
-  const username = process.env.LASTFM_USERNAME;
-  if (!apiKey || !username) {
-    return new Response(JSON.stringify({ error: "Missing LASTFM_API_KEY or LASTFM_USERNAME env vars" }), {
+  const config = configFromEnv();
+  if (!config) {
+    return new Response(JSON.stringify({ error: "Missing LISTENBRAINZ_USERNAME env var" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });
   }
 
   try {
-    const data = await fetchListeningData(apiKey, username);
+    const data = await fetchListeningData(config);
     return new Response(JSON.stringify(data), {
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        // Each call fans out to several ListenBrainz requests, so share one
+        // response between visitors for a minute to respect its rate limits.
+        "Netlify-CDN-Cache-Control": "public, max-age=60",
+      },
     });
   } catch (err) {
     console.error(err);

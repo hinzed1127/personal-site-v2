@@ -22,15 +22,16 @@ bun run add-album # Scaffold a new album entry
 - `listening/` — music listening entries
 - `_includes/` — Liquid templates (base.liquid, post.liquid, etc.)
 - `_data/` — Eleventy global data (metadata.json, listening.ts)
-- `netlify/functions/` — Netlify Functions (listening.ts — Last.fm API proxy)
+- `netlify/functions/` — Netlify Functions (listening.ts — ListenBrainz API proxy)
 - `.eleventy.js` — Eleventy config: collections, filters, plugins, transforms
 - `_site/` — build output (gitignored)
 
 ## Environment Variables
 
 ```
-LASTFM_API_KEY=    # Required for /api/listening endpoint
-LASTFM_USERNAME=   # Required for /api/listening endpoint
+LISTENBRAINZ_USERNAME=  # Required for /api/listening endpoint
+LISTENBRAINZ_TOKEN=     # Optional: enables cover art for the now-playing track
+LISTENBRAINZ_CONTACT=   # Optional: contact URL/email sent in the User-Agent
 ```
 
 Copy `.env.example` to `.env`.

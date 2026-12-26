@@ -1,13 +1,11 @@
-import { fetchListeningData } from "../lib/lastfm.ts";
+import { configFromEnv, fetchListeningData } from "../lib/listenbrainz.ts";
 
 export default async function () {
-  const apiKey = process.env.LASTFM_API_KEY;
-  const username = process.env.LASTFM_USERNAME;
-
-  if (!apiKey || !username) return null;
+  const config = configFromEnv();
+  if (!config) return null;
 
   try {
-    return await fetchListeningData(apiKey, username);
+    return await fetchListeningData(config);
   } catch {
     return null;
   }

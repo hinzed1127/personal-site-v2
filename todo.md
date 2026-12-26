@@ -27,8 +27,8 @@
 - [x] Add "previous post" and "next post" links to the bottom of the posts page
 - add `/listening` page
   - album/song highlights
-  - weekly/monthly stats (via Last.fm)
-  - currently playing (via Last.fm)
+  - weekly/monthly stats (via ListenBrainz)
+  - currently playing (via ListenBrainz)
   - [ ] better math for listening stats: top albums are inflated by albums with more tracks, compared to an equally long album with fewer tracks. Brainstorm how to improve this.
   - [ ] improve the first-time loading state so "recently played" and "listening stats" don't dramatically expand
 - add biome.js for linting and formatting
