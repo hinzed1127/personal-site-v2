@@ -1,12 +1,14 @@
 const API_BASE = "https://api.listenbrainz.org/1";
 const SITE_BASE = "https://listenbrainz.org";
-const TOP_COUNT = "5";
+const TOP_COUNT = 5;
+const DAY_SECS = 24 * 60 * 60;
+const WEEK_DAYS = 7;
+const MONTH_DAYS = 30;
 
-// ListenBrainz stats cover calendar periods, not rolling windows: `this_week`
-// starts on Monday and `this_month` on the 1st. (`week` and `month` are the
-// previous, completed periods.) They're recalculated periodically, not live.
-const WEEK_RANGE = "this_week";
-const MONTH_RANGE = "this_month";
+// The API's maximum page size, and a cap so an unusually busy month can't turn
+// one page view into an unbounded number of requests.
+const LISTENS_PER_PAGE = 1000;
+const MAX_PAGES = 3;
 
 export interface NowPlayingTrack {
   artist: string;
@@ -59,7 +61,7 @@ export function configFromEnv(): ListenBrainzConfig | null {
   };
 }
 
-// Release groups, listens and lookup results all carry the same two Cover Art
+// Listens and lookup results both carry the same two Cover Art
 // Archive fields.
 function coverArtUrl(source: any): string {
   if (!source?.caa_id || !source?.caa_release_mbid) return "";
@@ -81,26 +83,67 @@ export function parseNowPlaying(data: any): NowPlayingTrack | null {
   return listen ? parseTrack(listen) : null;
 }
 
-export function parseRecentTrack(data: any): RecentTrack | null {
-  const listen = data?.payload?.listens?.[0];
+export function parseRecentTrack(listen: any): RecentTrack | null {
   return listen ? { ...parseTrack(listen), date: String(listen.listened_at ?? "") } : null;
 }
 
-export function parseTopArtists(data: any): TopArtist[] {
-  return (data?.payload?.artists ?? []).map((a: any) => ({
-    name: a.artist_name,
-    playcount: String(a.listen_count),
-    url: a.artist_mbid ? `${SITE_BASE}/artist/${a.artist_mbid}/` : "",
+// Scrobbles and MusicBrainz disagree on details like "L'Rain" vs "L’Rain" or
+// "Sml" vs "SML", so compare names by their letters and digits only.
+function normalize(name: string): string {
+  return name.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") || name;
+}
+
+// Prefers MusicBrainz's spelling of the artist when it's the same name.
+function artistName(meta: any): string {
+  const credit = (meta.mbid_mapping?.artists ?? [])
+    .map((a: any) => a.artist_credit_name + (a.join_phrase ?? ""))
+    .join("");
+  return normalize(credit) === normalize(meta.artist_name) ? credit : meta.artist_name;
+}
+
+function artistUrl(meta: any): string {
+  const mbids = meta.mbid_mapping?.artist_mbids ?? [];
+  // Collaborations have several artists, and no single page to link to.
+  const mbid = mbids.length ? (mbids.length === 1 ? mbids[0] : "") : meta.additional_info?.lastfm_artist_mbid;
+  return mbid ? `${SITE_BASE}/artist/${mbid}/` : "";
+}
+
+// Groups listens by `key`, most played first. Ties go to the most recently
+// played, since listens arrive newest first and sorting is stable.
+function rank(listens: any[], key: (meta: any) => string | null): any[][] {
+  const groups = new Map<string, any[]>();
+  for (const { track_metadata: meta } of listens) {
+    const k = key(meta);
+    if (k === null) continue;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(meta);
+  }
+  return [...groups.values()].sort((a, b) => b.length - a.length).slice(0, TOP_COUNT);
+}
+
+// Not every listen is matched to MusicBrainz, so take each detail from the
+// first listen in the group that has it.
+const firstOf = (metas: any[], get: (meta: any) => string): string => metas.map(get).find(Boolean) ?? "";
+
+export function topArtists(listens: any[]): TopArtist[] {
+  return rank(listens, (m) => normalize(m.artist_name)).map((metas) => ({
+    name: metas.map(artistName).find((name) => name !== metas[0].artist_name) ?? metas[0].artist_name,
+    playcount: String(metas.length),
+    url: firstOf(metas, artistUrl),
   }));
 }
 
-export function parseTopAlbums(data: any): TopAlbum[] {
-  return (data?.payload?.release_groups ?? []).map((a: any) => ({
-    name: a.release_group_name,
-    artist: a.artist_name ?? "",
-    playcount: String(a.listen_count),
-    image: coverArtUrl(a),
-    url: a.release_group_mbid ? `${SITE_BASE}/album/${a.release_group_mbid}/` : "",
+export function topAlbums(listens: any[]): TopAlbum[] {
+  const key = (m: any) => (m.release_name ? `${normalize(m.artist_name)}/${normalize(m.release_name)}` : null);
+  return rank(listens, key).map((metas) => ({
+    name: metas[0].release_name,
+    artist: artistName(metas[0]),
+    playcount: String(metas.length),
+    image: firstOf(metas, (m) => coverArtUrl(m.mbid_mapping)),
+    url: firstOf(metas, (m) => {
+      const mbid = m.mbid_mapping?.release_group_mbid;
+      return mbid ? `${SITE_BASE}/album/${mbid}/` : "";
+    }),
   }));
 }
 
@@ -117,9 +160,11 @@ async function getJson(
       ...headers,
     },
   });
-  // 204 means the stats for this period haven't been calculated (yet).
-  if (res.status === 204) return null;
   if (!res.ok) throw new Error(`ListenBrainz error ${res.status} for ${path}`);
+  // Its bot protection sometimes answers with an HTML page and a 200 status.
+  if (!res.headers.get("Content-Type")?.includes("json")) {
+    throw new Error(`ListenBrainz returned a non-JSON response for ${path}`);
+  }
   return res.json();
 }
 
@@ -143,18 +188,34 @@ async function lookupCoverArt(track: NowPlayingTrack, config: ListenBrainzConfig
   }
 }
 
+// Top artists and albums are counted from raw listens rather than read from
+// ListenBrainz's stats endpoints, which omit listens it can't match to
+// MusicBrainz, can go uncalculated for days, and only cover calendar periods.
+async function fetchListensSince(cutoff: number, user: string, config: ListenBrainzConfig): Promise<any[]> {
+  const listens: any[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const params: Record<string, string> = { count: String(LISTENS_PER_PAGE) };
+    if (listens.length) params.max_ts = String(listens.at(-1).listened_at);
+    const batch = (await getJson(`/user/${user}/listens`, params, config))?.payload?.listens ?? [];
+    listens.push(...batch);
+    if (batch.length < LISTENS_PER_PAGE || batch.at(-1).listened_at < cutoff) break;
+  }
+  return listens;
+}
+
 export async function fetchListeningData(config: ListenBrainzConfig): Promise<ListeningResponse> {
   const user = encodeURIComponent(config.username);
-  const stats = (entity: string, range: string) =>
-    getJson(`/stats/user/${user}/${entity}`, { range, count: TOP_COUNT }, config);
+  const now = Date.now() / 1000;
+  const monthCutoff = now - MONTH_DAYS * DAY_SECS;
+  const weekCutoff = now - WEEK_DAYS * DAY_SECS;
 
-  const [playingNow, listens, artistsWeek, artistsMonth, albumsWeek, albumsMonth] = await Promise.all([
-    getJson(`/user/${user}/playing-now`, {}, config),
-    getJson(`/user/${user}/listens`, { count: "1" }, config),
-    stats("artists", WEEK_RANGE),
-    stats("artists", MONTH_RANGE),
-    stats("release-groups", WEEK_RANGE),
-    stats("release-groups", MONTH_RANGE),
+  const [playingNow, listens] = await Promise.all([
+    // Optional: the rest of the page is still worth showing without it.
+    getJson(`/user/${user}/playing-now`, {}, config).catch((err) => {
+      console.error(err);
+      return null;
+    }),
+    fetchListensSince(monthCutoff, user, config),
   ]);
 
   const nowPlaying = parseNowPlaying(playingNow);
@@ -162,16 +223,13 @@ export async function fetchListeningData(config: ListenBrainzConfig): Promise<Li
     nowPlaying.image = await lookupCoverArt(nowPlaying, config);
   }
 
+  const month = listens.filter((l) => l.listened_at >= monthCutoff);
+  const week = month.filter((l) => l.listened_at >= weekCutoff);
+
   return {
     nowPlaying,
-    recentTrack: parseRecentTrack(listens),
-    topArtists: {
-      week: parseTopArtists(artistsWeek),
-      month: parseTopArtists(artistsMonth),
-    },
-    topAlbums: {
-      week: parseTopAlbums(albumsWeek),
-      month: parseTopAlbums(albumsMonth),
-    },
+    recentTrack: parseRecentTrack(listens[0]),
+    topArtists: { week: topArtists(week), month: topArtists(month) },
+    topAlbums: { week: topAlbums(week), month: topAlbums(month) },
   };
 }
