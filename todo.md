@@ -29,7 +29,7 @@
   - album/song highlights
   - weekly/monthly stats (via ListenBrainz)
   - currently playing (via ListenBrainz)
-  - [ ] better math for listening stats: top albums are inflated by albums with more tracks, compared to an equally long album with fewer tracks. Brainstorm how to improve this.
+  - [x] better math for listening stats: top albums are inflated by albums with more tracks, compared to an equally long album with fewer tracks. Brainstorm how to improve this.
   - [ ] improve the first-time loading state so "recently played" and "listening stats" don't dramatically expand
 - add biome.js for linting and formatting
 

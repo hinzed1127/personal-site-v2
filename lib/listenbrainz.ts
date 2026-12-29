@@ -9,6 +9,12 @@ const MONTH_DAYS = 30;
 // one page view into an unbounded number of requests.
 const LISTENS_PER_PAGE = 1000;
 const MAX_PAGES = 3;
+const LENGTHS_PER_REQUEST = 1000;
+
+// Gaps outside this range say nothing about a track's length: it was probably
+// skipped, or followed by a break.
+const MIN_GAP_SECS = 30;
+const MAX_GAP_SECS = 15 * 60;
 
 export interface NowPlayingTrack {
   artist: string;
@@ -21,25 +27,31 @@ export interface RecentTrack extends NowPlayingTrack {
   date: string;
 }
 
-export interface TopArtist {
+export interface TopItem {
   name: string;
-  playcount: string;
+  /** Empty for artists. */
+  artist: string;
+  plays: number;
+  /** Listening time, excluding plays whose length is unknown. */
+  minutes: number;
   url: string;
 }
 
-export interface TopAlbum {
-  name: string;
-  artist: string;
-  playcount: string;
-  image: string;
-  url: string;
+export interface TopLists {
+  artists: TopItem[];
+  albums: TopItem[];
+  songs: TopItem[];
+}
+
+export interface PeriodStats {
+  time: TopLists;
+  plays: TopLists;
 }
 
 export interface ListeningResponse {
   nowPlaying: NowPlayingTrack | null;
   recentTrack: RecentTrack | null;
-  topArtists: { week: TopArtist[]; month: TopArtist[] };
-  topAlbums: { week: TopAlbum[]; month: TopAlbum[] };
+  stats: { week: PeriodStats; month: PeriodStats };
 }
 
 export interface ListenBrainzConfig {
@@ -105,59 +117,119 @@ function artistUrl(meta: any): string {
   const mbids = meta.mbid_mapping?.artist_mbids ?? [];
   // Collaborations have several artists, and no single page to link to.
   const mbid = mbids.length ? (mbids.length === 1 ? mbids[0] : "") : meta.additional_info?.lastfm_artist_mbid;
-  return mbid ? `${SITE_BASE}/artist/${mbid}/` : "";
+  return pageUrl("artist", mbid);
 }
 
-// Groups listens by `key`, most played first. Ties go to the most recently
-// played, since listens arrive newest first and sorting is stable.
-function rank(listens: any[], key: (meta: any) => string | null): any[][] {
-  const groups = new Map<string, any[]>();
-  for (const { track_metadata: meta } of listens) {
+const songKey = (m: any): string => `${normalize(m.artist_name)}/${normalize(m.track_name)}`;
+const albumKey = (m: any): string | null =>
+  m.release_name ? `${normalize(m.artist_name)}/${normalize(m.release_name)}` : null;
+
+/**
+ * Guesses song lengths, in seconds, for songs MusicBrainz doesn't know: a song
+ * lasts about as long as the gap until the next one starts. The shortest gap
+ * across all plays is the one least likely to include a pause.
+ *
+ * Expects listens newest first, like the API returns them.
+ */
+export function estimateLengths(listens: any[]): Map<string, number> {
+  const estimates = new Map<string, number>();
+  for (let i = 1; i < listens.length; i++) {
+    const gap = listens[i - 1].listened_at - listens[i].listened_at;
+    if (gap < MIN_GAP_SECS || gap > MAX_GAP_SECS) continue;
+    const key = songKey(listens[i].track_metadata);
+    estimates.set(key, Math.min(gap, estimates.get(key) ?? Infinity));
+  }
+  return estimates;
+}
+
+interface Play {
+  meta: any;
+  /** Null when the length is unknown and couldn't be estimated. */
+  seconds: number | null;
+}
+
+/** Pairs each listen with its MusicBrainz length, else an estimate, else null. */
+export function toPlays(listens: any[], known: Map<string, number>, estimates: Map<string, number>): Play[] {
+  return listens.map(({ track_metadata: meta }) => ({
+    meta,
+    seconds: known.get(meta.mbid_mapping?.recording_mbid) ?? estimates.get(songKey(meta)) ?? null,
+  }));
+}
+
+interface Group {
+  metas: any[];
+  seconds: number;
+}
+
+function groupBy(plays: Play[], key: (meta: any) => string | null): Group[] {
+  const groups = new Map<string, Group>();
+  for (const { meta, seconds } of plays) {
     const k = key(meta);
     if (k === null) continue;
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k)!.push(meta);
+    const group = groups.get(k) ?? { metas: [], seconds: 0 };
+    group.metas.push(meta);
+    group.seconds += seconds ?? 0;
+    groups.set(k, group);
   }
-  return [...groups.values()].sort((a, b) => b.length - a.length).slice(0, TOP_COUNT);
+  return [...groups.values()];
 }
 
 // Not every listen is matched to MusicBrainz, so take each detail from the
 // first listen in the group that has it.
 const firstOf = (metas: any[], get: (meta: any) => string): string => metas.map(get).find(Boolean) ?? "";
 
-export function topArtists(listens: any[]): TopArtist[] {
-  return rank(listens, (m) => normalize(m.artist_name)).map((metas) => ({
-    name: metas.map(artistName).find((name) => name !== metas[0].artist_name) ?? metas[0].artist_name,
-    playcount: String(metas.length),
-    url: firstOf(metas, artistUrl),
-  }));
-}
+const bestArtistName = (metas: any[]): string =>
+  metas.map(artistName).find((name) => name !== metas[0].artist_name) ?? metas[0].artist_name;
 
-export function topAlbums(listens: any[]): TopAlbum[] {
-  const key = (m: any) => (m.release_name ? `${normalize(m.artist_name)}/${normalize(m.release_name)}` : null);
-  return rank(listens, key).map((metas) => ({
-    name: metas[0].release_name,
-    artist: artistName(metas[0]),
-    playcount: String(metas.length),
-    image: firstOf(metas, (m) => coverArtUrl(m.mbid_mapping)),
-    url: firstOf(metas, (m) => {
-      const mbid = m.mbid_mapping?.release_group_mbid;
-      return mbid ? `${SITE_BASE}/album/${mbid}/` : "";
-    }),
-  }));
+const pageUrl = (page: string, mbid: string | undefined): string => (mbid ? `${SITE_BASE}/${page}/${mbid}/` : "");
+
+export function periodStats(plays: Play[]): PeriodStats {
+  const artists = groupBy(plays, (m) => normalize(m.artist_name));
+  const albums = groupBy(plays, albumKey);
+  const songs = groupBy(plays, songKey);
+
+  // Ties go to the most recently played, since listens arrive newest first and
+  // sorting is stable.
+  const top = (groups: Group[], score: (g: Group) => number, describe: (metas: any[]) => Omit<TopItem, "plays" | "minutes">) =>
+    groups
+      .filter((g) => score(g) > 0)
+      .sort((a, b) => score(b) - score(a))
+      .slice(0, TOP_COUNT)
+      .map((g) => ({ ...describe(g.metas), plays: g.metas.length, minutes: Math.round(g.seconds / 60) }));
+
+  const lists = (score: (g: Group) => number): TopLists => ({
+    artists: top(artists, score, (metas) => ({
+      name: bestArtistName(metas),
+      artist: "",
+      url: firstOf(metas, artistUrl),
+    })),
+    albums: top(albums, score, (metas) => ({
+      name: metas[0].release_name,
+      artist: bestArtistName(metas),
+      url: firstOf(metas, (m) => pageUrl("album", m.mbid_mapping?.release_group_mbid)),
+    })),
+    songs: top(songs, score, (metas) => ({
+      name: metas[0].track_name,
+      artist: bestArtistName(metas),
+      url: firstOf(metas, (m) => pageUrl("track", m.mbid_mapping?.recording_mbid)),
+    })),
+  });
+
+  return { time: lists((g) => g.seconds), plays: lists((g) => g.metas.length) };
 }
 
 async function getJson(
   path: string,
   params: Record<string, string>,
   config: ListenBrainzConfig,
-  headers: Record<string, string> = {},
+  init: RequestInit = {},
 ): Promise<any> {
   const query = new URLSearchParams(params).toString();
   const res = await fetch(`${API_BASE}${path}${query ? `?${query}` : ""}`, {
+    ...init,
     headers: {
       "User-Agent": config.contact ? `personal-site/1.0 ( ${config.contact} )` : "personal-site/1.0",
-      ...headers,
+      ...(init.headers as Record<string, string>),
     },
   });
   if (!res.ok) throw new Error(`ListenBrainz error ${res.status} for ${path}`);
@@ -180,7 +252,9 @@ async function lookupCoverArt(track: NowPlayingTrack, config: ListenBrainzConfig
       inc: "release",
     };
     if (track.album) params.release_name = track.album;
-    const data = await getJson("/metadata/lookup/", params, config, { Authorization: `Token ${config.token}` });
+    const data = await getJson("/metadata/lookup/", params, config, {
+      headers: { Authorization: `Token ${config.token}` },
+    });
     return coverArtUrl(data?.metadata?.release);
   } catch (err) {
     console.error(err);
@@ -201,6 +275,23 @@ async function fetchListensSince(cutoff: number, user: string, config: ListenBra
     if (batch.length < LISTENS_PER_PAGE || batch.at(-1).listened_at < cutoff) break;
   }
   return listens;
+}
+
+// Track lengths in seconds, by MusicBrainz recording ID.
+async function fetchLengths(listens: any[], config: ListenBrainzConfig): Promise<Map<string, number>> {
+  const mbids = [...new Set(listens.map((l) => l.track_metadata.mbid_mapping?.recording_mbid).filter(Boolean))];
+  const lengths = new Map<string, number>();
+  for (let i = 0; i < mbids.length; i += LENGTHS_PER_REQUEST) {
+    const data = await getJson("/metadata/recording/", {}, config, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recording_mbids: mbids.slice(i, i + LENGTHS_PER_REQUEST), inc: "" }),
+    });
+    for (const [mbid, { recording }] of Object.entries<any>(data)) {
+      if (recording?.length) lengths.set(mbid, recording.length / 1000);
+    }
+  }
+  return lengths;
 }
 
 export async function fetchListeningData(config: ListenBrainzConfig): Promise<ListeningResponse> {
@@ -224,12 +315,16 @@ export async function fetchListeningData(config: ListenBrainzConfig): Promise<Li
   }
 
   const month = listens.filter((l) => l.listened_at >= monthCutoff);
-  const week = month.filter((l) => l.listened_at >= weekCutoff);
+  // A failure here fails the whole fetch, rather than quietly ranking listening
+  // time on estimates alone.
+  const lengths = await fetchLengths(month, config);
+  const plays = toPlays(month, lengths, estimateLengths(listens));
+  // Newest first, so the week is the start of the month.
+  const weekCount = month.filter((l) => l.listened_at >= weekCutoff).length;
 
   return {
     nowPlaying,
     recentTrack: parseRecentTrack(listens[0]),
-    topArtists: { week: topArtists(week), month: topArtists(month) },
-    topAlbums: { week: topAlbums(week), month: topAlbums(month) },
+    stats: { week: periodStats(plays.slice(0, weekCount)), month: periodStats(plays) },
   };
 }

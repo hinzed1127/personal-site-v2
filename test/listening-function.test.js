@@ -15,8 +15,9 @@ import {
   fetchListeningData,
   parseNowPlaying,
   parseRecentTrack,
-  topAlbums,
-  topArtists,
+  estimateLengths,
+  periodStats,
+  toPlays,
 } from "../lib/listenbrainz.ts";
 
 const CAA = { caa_id: 32916450708, caa_release_mbid: "f1418001-7f1e-46af-bfdb-95faeded8841" };
@@ -77,56 +78,83 @@ const mapping = (name, mbid) => ({
   },
 });
 
-describe("topArtists", () => {
-  it("returns an empty array when there are no listens", () => {
-    expect(topArtists([])).toEqual([]);
+const plays = (...items) => items.map((item) => ({ meta: item.track_metadata, seconds: item.seconds ?? null }));
+const lasting = (minutes, item) => ({ ...item, seconds: minutes * 60 });
+
+describe("periodStats", () => {
+  it("returns empty lists when there are no plays", () => {
+    const empty = { artists: [], albums: [], songs: [] };
+    expect(periodStats([])).toEqual({ time: empty, plays: empty });
   });
 
-  it("counts plays, merging spelling variants and unmatched listens", () => {
-    const result = topArtists([
-      play("Other", "X"),
-      play("Sml", "Live"),
-      play("Sml", "Live", mapping("SML", "abc")),
+  it("ranks by plays and by time separately", () => {
+    const { time, plays: byPlays } = periodStats(
+      plays(lasting(3, play("Short", "S")), lasting(3, play("Short", "S")), lasting(24, play("Long", "L"))),
+    );
+    expect(byPlays.artists.map((a) => [a.name, a.plays])).toEqual([["Short", 2], ["Long", 1]]);
+    for (const kind of ["artists", "songs"]) expect(time[kind].map((a) => a.minutes)).toEqual([24, 6]);
+    expect(time.albums.map((a) => a.name)).toEqual(["L", "S"]);
+  });
+
+  it("counts plays of unknown length, but leaves them out of the time ranking", () => {
+    const { time, plays: byPlays } = periodStats(plays(play("A", "X")));
+    expect(byPlays.artists).toMatchObject([{ plays: 1, minutes: 0 }]);
+    expect(time.artists).toEqual([]);
+  });
+
+  it("merges spelling variants and unmatched listens, linking to ListenBrainz", () => {
+    const matched = play("Sml", "Live", mapping("SML", "abc"));
+    matched.track_metadata.mbid_mapping.recording_mbid = "rec";
+    const { plays: top } = periodStats(plays(play("Sml", "Live"), matched));
+    expect(top.artists).toEqual([
+      { name: "SML", artist: "", plays: 2, minutes: 0, url: "https://listenbrainz.org/artist/abc/" },
     ]);
-    expect(result).toEqual([
-      { name: "SML", playcount: "2", url: "https://listenbrainz.org/artist/abc/" },
-      { name: "Other", playcount: "1", url: "" },
+    expect(top.albums).toMatchObject([
+      { name: "Live", artist: "SML", plays: 2, url: "https://listenbrainz.org/album/rg-abc/" },
+    ]);
+    expect(top.songs).toMatchObject([
+      { name: "Song", artist: "SML", plays: 2, url: "https://listenbrainz.org/track/rec/" },
     ]);
   });
 
   it("falls back to the imported Last.fm artist MBID for links", () => {
-    const [artist] = topArtists([play("Sault", "X", { additional_info: { lastfm_artist_mbid: "s1" } })]);
-    expect(artist.url).toBe("https://listenbrainz.org/artist/s1/");
+    const item = play("Sault", "X", { additional_info: { lastfm_artist_mbid: "s1" } });
+    expect(periodStats(plays(item)).plays.artists[0].url).toBe("https://listenbrainz.org/artist/s1/");
   });
 
-  it("keeps artists with non-Latin names apart", () => {
-    expect(topArtists([play("吉村弘", "X"), play("坂本龍一", "Y")])).toHaveLength(2);
+  it("keeps non-Latin names and same-named albums apart, and skips missing albums", () => {
+    const { artists, albums } = periodStats(
+      plays(play("吉村弘", "Best"), play("坂本龍一", "Best"), play("坂本龍一", null)),
+    ).plays;
+    expect(artists).toHaveLength(2);
+    expect(albums.map((a) => a.plays)).toEqual([1, 1]);
   });
 
   it("returns at most five", () => {
-    expect(topArtists([..."abcdefg"].map((name) => play(name, "X")))).toHaveLength(5);
+    expect(periodStats(plays(..."abcdefg".split("").map((n) => play(n, "X")))).plays.artists).toHaveLength(5);
   });
 });
 
-describe("topAlbums", () => {
-  it("counts plays, keeps same-named albums apart, and skips listens without one", () => {
-    const result = topAlbums([
-      play("A", "Greatest Hits"),
-      play("B", null),
-      play("B", null),
-      play("B", "Greatest Hits", mapping("B", "b1")),
-      play("B", "Greatest Hits"),
-    ]);
-    expect(result).toEqual([
-      {
-        name: "Greatest Hits",
-        artist: "B",
-        playcount: "2",
-        image: CAA_URL,
-        url: "https://listenbrainz.org/album/rg-b1/",
-      },
-      { name: "Greatest Hits", artist: "A", playcount: "1", image: "", url: "" },
-    ]);
+describe("track lengths", () => {
+  const at = (minute, track, mbid) => ({
+    listened_at: minute * 60,
+    track_metadata: { artist_name: "A", track_name: track, mbid_mapping: mbid && { recording_mbid: mbid } },
+  });
+
+  it("estimates from the shortest gap before the next listen", () => {
+    // "One" plays for 6 minutes, then later for 5 before the next listen.
+    const estimates = estimateLengths([at(65, "Two"), at(60, "One"), at(6, "Two"), at(0, "One")]);
+    expect(estimates.get("a/one")).toBe(5 * 60);
+  });
+
+  it("ignores pauses, skips, and the newest listen", () => {
+    expect(estimateLengths([at(20.1, "C"), at(20, "B"), at(0, "A")]).size).toBe(0);
+  });
+
+  it("prefers the known length, then the estimate, then null", () => {
+    const items = [at(3, "Known", "m1"), at(2, "Guessed", "m2"), at(1, "Unknown")];
+    const result = toPlays(items, new Map([["m1", 100]]), new Map([["a/known", 50], ["a/guessed", 60]]));
+    expect(result.map((p) => p.seconds)).toEqual([100, 60, null]);
   });
 });
 
@@ -147,7 +175,7 @@ describe("fetching", () => {
     };
     vi.stubGlobal("fetch", async (input, init) => {
       const url = new URL(input);
-      requests.push({ url, headers: init.headers });
+      requests.push({ url, headers: init.headers, body: init.body });
       const match = Object.keys(routes).find((suffix) => url.pathname.endsWith(suffix));
       return match ? routes[match](url) : new Response(null, { status: 404 });
     });
@@ -165,7 +193,7 @@ describe("fetching", () => {
     const data = await fetchListeningData({ username: "some user" });
     expect(data.nowPlaying.track).toBe("Now");
     expect(data.recentTrack.track).toBe("Before");
-    expect(data.topArtists.week).toMatchObject([{ name: "Artist", playcount: "1" }]);
+    expect(data.stats.week.plays.artists).toMatchObject([{ name: "Artist", plays: 1 }]);
     expect(requests).toHaveLength(2);
     expect(requests.every((r) => r.url.pathname.includes("/user/some%20user/"))).toBe(true);
   });
@@ -173,9 +201,9 @@ describe("fetching", () => {
   it("uses rolling 7 and 30 day windows", async () => {
     routes["/listens"] = () =>
       Response.json(listens(...[1, 8, 31].map((days) => makeListen("Song", { listened_at: NOW - days * DAY }))));
-    const { topArtists } = await fetchListeningData({ username: "u" });
-    expect(topArtists.week[0].playcount).toBe("1");
-    expect(topArtists.month[0].playcount).toBe("2");
+    const { stats } = await fetchListeningData({ username: "u" });
+    expect(stats.week.plays.artists[0].plays).toBe(1);
+    expect(stats.month.plays.artists[0].plays).toBe(2);
   });
 
   it("fetches another page when the first doesn't reach back a month", async () => {
@@ -184,9 +212,19 @@ describe("fetching", () => {
       Response.json(
         url.searchParams.has("max_ts") ? listens(makeListen("Old", { listened_at: NOW - DAY })) : listens(...full),
       );
-    const { topArtists } = await fetchListeningData({ username: "u" });
-    expect(topArtists.month[0].playcount).toBe("1001");
+    const { stats } = await fetchListeningData({ username: "u" });
+    expect(stats.month.plays.artists[0].plays).toBe(1001);
     expect(requests.at(-1).url.searchParams.get("max_ts")).toBe(String(NOW - 1000));
+  });
+
+  it("looks up each track's length once, in milliseconds", async () => {
+    const mbid_mapping = { recording_mbid: "rec" };
+    const twice = [60, 120].map((ago) => makeListen("Song", { listened_at: NOW - ago, mbid_mapping }));
+    routes["/listens"] = () => Response.json(listens(...twice));
+    routes["/metadata/recording/"] = () => Response.json({ rec: { recording: { length: 1_474_000 } } });
+    const { stats } = await fetchListeningData({ username: "u" });
+    expect(stats.week.time.songs).toMatchObject([{ plays: 2, minutes: 49 }]);
+    expect(JSON.parse(requests.at(-1).body).recording_mbids).toEqual(["rec"]);
   });
 
   it("sends the contact in the User-Agent when configured", async () => {
