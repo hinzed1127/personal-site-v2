@@ -369,18 +369,8 @@ article lite-youtube {
 }
 
 .listening-feed__header {
-  position: sticky;
-  top: 0;
-  background: var(--pale-lavender);
-  /* Negative margin pulls the element up to cancel the .listening-layout
-     padding-top, while padding-top restores the visual gap. This ensures
-     the background covers the full area when stuck, preventing album cards
-     from showing through the transparent space above the banner. */
-  margin-top: -0.5em;
-  padding-top: 0.5em;
   padding-bottom: 1em;
   border-bottom: 1px solid var(--gray);
-  z-index: 1;
 }
 
 .listening-feed__scroll {
