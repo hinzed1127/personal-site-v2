@@ -441,8 +441,14 @@ article lite-youtube {
   gap: 0.4em;
 }
 
+.listening-sidebar__toggle-label {
+  margin: 0 0 0.3em;
+  font-size: 0.85rem;
+}
+
 .listening-sidebar__toggle {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5em;
   margin-bottom: 1em;
 }
