@@ -362,7 +362,7 @@ article lite-youtube {
 
 .listening-layout {
   display: grid;
-  grid-template-columns: 1fr 11em;
+  grid-template-columns: 1fr 14em;
   gap: 1em;
   align-items: start;
   padding-top: 0.5em;
