@@ -1,12 +1,22 @@
 // test/listening-function.test.js
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+// In-memory stand-in for Netlify Blobs; `blobs = null` simulates an outage.
+let blobs;
+vi.mock("@netlify/blobs", () => ({
+  getStore: () => ({
+    get: async (key) => blobs.get(key) ?? null,
+    setJSON: async (key, value) => void blobs.set(key, value),
+  }),
+}));
+
 import handler from "../netlify/functions/listening.ts";
 import {
   fetchListeningData,
   parseNowPlaying,
   parseRecentTrack,
-  parseTopAlbums,
-  parseTopArtists,
+  topAlbums,
+  topArtists,
 } from "../lib/listenbrainz.ts";
 
 const CAA = { caa_id: 32916450708, caa_release_mbid: "f1418001-7f1e-46af-bfdb-95faeded8841" };
@@ -35,12 +45,12 @@ describe("parseNowPlaying", () => {
 
 describe("parseRecentTrack", () => {
   it("returns null when there are no listens", () => {
-    expect(parseRecentTrack(listens())).toBeNull();
+    expect(parseRecentTrack(undefined)).toBeNull();
   });
 
   it("maps the listen, with a string timestamp and cover art", () => {
     const listen = makeListen("Song", { listened_at: 1700000000, mbid_mapping: CAA });
-    expect(parseRecentTrack(listens(listen))).toEqual({
+    expect(parseRecentTrack(listen)).toEqual({
       track: "Song",
       artist: "Artist",
       album: "Album",
@@ -51,106 +61,149 @@ describe("parseRecentTrack", () => {
 
   it("tolerates listens without a release or MusicBrainz match", () => {
     const listen = makeListen("Song", { listened_at: 1700000000, release_name: null, mbid_mapping: null });
-    expect(parseRecentTrack(listens(listen))).toMatchObject({ album: "", image: "" });
+    expect(parseRecentTrack(listen)).toMatchObject({ album: "", image: "" });
   });
 });
 
-describe("parseTopArtists", () => {
-  it("returns an empty array when stats haven't been calculated", () => {
-    expect(parseTopArtists(null)).toEqual([]);
+const play = (artist, album, extra = {}) => ({
+  track_metadata: { artist_name: artist, track_name: "Song", release_name: album, ...extra },
+});
+const mapping = (name, mbid) => ({
+  mbid_mapping: {
+    artist_mbids: [mbid],
+    artists: [{ artist_credit_name: name, artist_mbid: mbid, join_phrase: "" }],
+    release_group_mbid: `rg-${mbid}`,
+    ...CAA,
+  },
+});
+
+describe("topArtists", () => {
+  it("returns an empty array when there are no listens", () => {
+    expect(topArtists([])).toEqual([]);
   });
 
-  it("maps artists, linking only those with an MBID", () => {
-    const data = {
-      payload: {
-        artists: [
-          { artist_name: "Tortoise", listen_count: 42, artist_mbid: "abc" },
-          { artist_name: "Unmatched", listen_count: 3, artist_mbid: null },
-        ],
-      },
-    };
-    expect(parseTopArtists(data)).toEqual([
-      { name: "Tortoise", playcount: "42", url: "https://listenbrainz.org/artist/abc/" },
-      { name: "Unmatched", playcount: "3", url: "" },
+  it("counts plays, merging spelling variants and unmatched listens", () => {
+    const result = topArtists([
+      play("Other", "X"),
+      play("Sml", "Live"),
+      play("Sml", "Live", mapping("SML", "abc")),
+    ]);
+    expect(result).toEqual([
+      { name: "SML", playcount: "2", url: "https://listenbrainz.org/artist/abc/" },
+      { name: "Other", playcount: "1", url: "" },
     ]);
   });
-});
 
-describe("parseTopAlbums", () => {
-  it("returns an empty array when stats haven't been calculated", () => {
-    expect(parseTopAlbums(null)).toEqual([]);
+  it("falls back to the imported Last.fm artist MBID for links", () => {
+    const [artist] = topArtists([play("Sault", "X", { additional_info: { lastfm_artist_mbid: "s1" } })]);
+    expect(artist.url).toBe("https://listenbrainz.org/artist/s1/");
   });
 
-  it("maps release groups", () => {
-    const data = {
-      payload: {
-        release_groups: [
-          {
-            release_group_name: "Touch",
-            artist_name: "Tortoise",
-            listen_count: 10,
-            release_group_mbid: "def",
-            ...CAA,
-          },
-        ],
-      },
-    };
-    expect(parseTopAlbums(data)).toEqual([
+  it("keeps artists with non-Latin names apart", () => {
+    expect(topArtists([play("吉村弘", "X"), play("坂本龍一", "Y")])).toHaveLength(2);
+  });
+
+  it("returns at most five", () => {
+    expect(topArtists([..."abcdefg"].map((name) => play(name, "X")))).toHaveLength(5);
+  });
+});
+
+describe("topAlbums", () => {
+  it("counts plays, keeps same-named albums apart, and skips listens without one", () => {
+    const result = topAlbums([
+      play("A", "Greatest Hits"),
+      play("B", null),
+      play("B", null),
+      play("B", "Greatest Hits", mapping("B", "b1")),
+      play("B", "Greatest Hits"),
+    ]);
+    expect(result).toEqual([
       {
-        name: "Touch",
-        artist: "Tortoise",
-        playcount: "10",
+        name: "Greatest Hits",
+        artist: "B",
+        playcount: "2",
         image: CAA_URL,
-        url: "https://listenbrainz.org/album/def/",
+        url: "https://listenbrainz.org/album/rg-b1/",
       },
+      { name: "Greatest Hits", artist: "A", playcount: "1", image: "", url: "" },
     ]);
   });
 });
 
 describe("fetching", () => {
-  // Path suffix -> Response factory; anything else is a 204, like uncalculated stats.
+  const NOW = 1_800_000_000;
+  const DAY = 24 * 60 * 60;
+  // Path suffix -> Response factory
   let routes;
   let requests;
 
   beforeEach(() => {
     requests = [];
+    blobs = new Map();
+    vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date"] });
     routes = {
       "/playing-now": () => Response.json(listens(makeListen("Now"))),
-      "/listens": () => Response.json(listens(makeListen("Before", { listened_at: 1700000000 }))),
+      "/listens": () => Response.json(listens(makeListen("Before", { listened_at: NOW - 60 }))),
     };
     vi.stubGlobal("fetch", async (input, init) => {
       const url = new URL(input);
       requests.push({ url, headers: init.headers });
       const match = Object.keys(routes).find((suffix) => url.pathname.endsWith(suffix));
-      return match ? routes[match]() : new Response(null, { status: 204 });
+      return match ? routes[match](url) : new Response(null, { status: 404 });
     });
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
-  it("combines the endpoints and treats 204 stats as empty", async () => {
+  it("combines now playing with counts from listens, in two requests", async () => {
     const data = await fetchListeningData({ username: "some user" });
     expect(data.nowPlaying.track).toBe("Now");
     expect(data.recentTrack.track).toBe("Before");
-    expect(data.topArtists).toEqual({ week: [], month: [] });
-    expect(data.topAlbums).toEqual({ week: [], month: [] });
-    expect(requests).toHaveLength(6);
+    expect(data.topArtists.week).toMatchObject([{ name: "Artist", playcount: "1" }]);
+    expect(requests).toHaveLength(2);
     expect(requests.every((r) => r.url.pathname.includes("/user/some%20user/"))).toBe(true);
   });
 
-  it("requests each period from the matching stats range", async () => {
-    routes["/artists"] = () => {
-      const range = requests.at(-1).url.searchParams.get("range");
-      return Response.json({ payload: { artists: [{ artist_name: range, listen_count: 1 }] } });
-    };
+  it("uses rolling 7 and 30 day windows", async () => {
+    routes["/listens"] = () =>
+      Response.json(listens(...[1, 8, 31].map((days) => makeListen("Song", { listened_at: NOW - days * DAY }))));
     const { topArtists } = await fetchListeningData({ username: "u" });
-    expect(topArtists.week[0].name).toBe("this_week");
-    expect(topArtists.month[0].name).toBe("this_month");
+    expect(topArtists.week[0].playcount).toBe("1");
+    expect(topArtists.month[0].playcount).toBe("2");
+  });
+
+  it("fetches another page when the first doesn't reach back a month", async () => {
+    const full = Array.from({ length: 1000 }, (_, i) => makeListen("Song", { listened_at: NOW - i - 1 }));
+    routes["/listens"] = (url) =>
+      Response.json(
+        url.searchParams.has("max_ts") ? listens(makeListen("Old", { listened_at: NOW - DAY })) : listens(...full),
+      );
+    const { topArtists } = await fetchListeningData({ username: "u" });
+    expect(topArtists.month[0].playcount).toBe("1001");
+    expect(requests.at(-1).url.searchParams.get("max_ts")).toBe(String(NOW - 1000));
+  });
+
+  it("sends the contact in the User-Agent when configured", async () => {
+    await fetchListeningData({ username: "u", contact: "https://example.com" });
+    expect(requests[0].headers["User-Agent"]).toBe("personal-site/1.0 ( https://example.com )");
+  });
+
+  it("does without now playing when only that request fails", async () => {
+    routes["/playing-now"] = () => new Response(null, { status: 503 });
+    const data = await fetchListeningData({ username: "u" });
+    expect(data.nowPlaying).toBeNull();
+    expect(data.recentTrack.track).toBe("Before");
+  });
+
+  it("rejects the HTML bot check, which arrives with a 200 status", async () => {
+    routes["/listens"] = () => new Response("<!DOCTYPE html>", { headers: { "Content-Type": "text/html" } });
+    await expect(fetchListeningData({ username: "u" })).rejects.toThrow("non-JSON");
   });
 
   it("looks up now-playing cover art, sending the token only to that endpoint", async () => {
@@ -185,6 +238,31 @@ describe("fetching", () => {
     const res = await handler();
     expect(await res.json()).toEqual({ error: "Failed to fetch listening data" });
     expect(res.headers.get("Netlify-CDN-Cache-Control")).toBeNull();
+  });
+
+  describe("when ListenBrainz fails after a successful response", () => {
+    beforeEach(async () => {
+      vi.stubEnv("LISTENBRAINZ_USERNAME", "u");
+      await handler();
+      routes["/listens"] = () => new Response(null, { status: 503 });
+    });
+
+    it("serves the last good data, minus now playing", async () => {
+      const data = await (await handler()).json();
+      expect(data.recentTrack.track).toBe("Before");
+      expect(data.nowPlaying).toBeNull();
+    });
+
+    it("reports the error once that data is too old", async () => {
+      vi.setSystemTime((NOW + 3 * DAY) * 1000);
+      expect(await (await handler()).json()).toHaveProperty("error");
+    });
+  });
+
+  it("still serves fresh data when storage is unavailable", async () => {
+    vi.stubEnv("LISTENBRAINZ_USERNAME", "u");
+    blobs = null;
+    expect((await (await handler()).json()).recentTrack.track).toBe("Before");
   });
 
   it("returns a 500 when the username isn't configured", async () => {
