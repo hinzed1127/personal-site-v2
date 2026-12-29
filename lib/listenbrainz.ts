@@ -1,5 +1,6 @@
 const API_BASE = "https://api.listenbrainz.org/1";
-const SITE_BASE = "https://listenbrainz.org";
+const LISTENBRAINZ = "https://listenbrainz.org";
+const MUSICBRAINZ = "https://musicbrainz.org";
 const TOP_COUNT = 5;
 const DAY_SECS = 24 * 60 * 60;
 const WEEK_DAYS = 7;
@@ -21,7 +22,7 @@ export interface NowPlayingTrack {
   track: string;
   album: string;
   image: string;
-  /** ListenBrainz pages; empty when the listen has no ID to link with. */
+  /** Empty when the listen has no ID to link with. */
   urls: { track: string; artist: string; album: string };
 }
 
@@ -77,14 +78,30 @@ export function configFromEnv(): ListenBrainzConfig | null {
   };
 }
 
-const pageUrl = (page: string, mbid: string | undefined): string => (mbid ? `${SITE_BASE}/${page}/${mbid}/` : "");
+const pageUrl = (site: string, page: string, mbid: string | undefined): string =>
+  mbid ? `${site}/${page}/${mbid}` : "";
 
-const trackUrl = (meta: any): string => pageUrl("track", meta.mbid_mapping?.recording_mbid);
+// ListenBrainz only has pages for music in its metadata cache. Listens it has
+// fully matched, which have a release group, come from that cache. For the rest,
+// link to MusicBrainz, where the IDs come from.
+const isMatched = (meta: any): boolean => Boolean(meta.mbid_mapping?.release_group_mbid);
 
-// ListenBrainz redirects release pages to their album.
+const trackUrl = (meta: any): string =>
+  isMatched(meta)
+    ? pageUrl(LISTENBRAINZ, "track", meta.mbid_mapping.recording_mbid)
+    : pageUrl(MUSICBRAINZ, "recording", meta.mbid_mapping?.recording_mbid ?? meta.additional_info?.lastfm_track_mbid);
+
 const albumUrl = (meta: any): string =>
-  pageUrl("album", meta.mbid_mapping?.release_group_mbid) ||
-  pageUrl("release", meta.additional_info?.lastfm_release_mbid);
+  isMatched(meta)
+    ? pageUrl(LISTENBRAINZ, "album", meta.mbid_mapping.release_group_mbid)
+    : pageUrl(MUSICBRAINZ, "release", meta.additional_info?.lastfm_release_mbid);
+
+function artistUrl(meta: any): string {
+  if (!isMatched(meta)) return pageUrl(MUSICBRAINZ, "artist", meta.additional_info?.lastfm_artist_mbid);
+  // Collaborations have several artists, and no single page to link to.
+  const mbids = meta.mbid_mapping.artist_mbids ?? [];
+  return mbids.length === 1 ? pageUrl(LISTENBRAINZ, "artist", mbids[0]) : "";
+}
 
 // Listens and lookup results both carry the same two Cover Art
 // Archive fields.
@@ -133,13 +150,6 @@ function artistName(meta: any): string {
     .map((a: any) => a.artist_credit_name + (a.join_phrase ?? ""))
     .join("");
   return normalize(credit) === normalize(meta.artist_name) ? credit : meta.artist_name;
-}
-
-function artistUrl(meta: any): string {
-  const mbids = meta.mbid_mapping?.artist_mbids ?? [];
-  // Collaborations have several artists, and no single page to link to.
-  const mbid = mbids.length ? (mbids.length === 1 ? mbids[0] : "") : meta.additional_info?.lastfm_artist_mbid;
-  return pageUrl("artist", mbid);
 }
 
 const songKey = (m: any): string => `${normalize(m.artist_name)}/${normalize(m.track_name)}`;
@@ -196,9 +206,10 @@ function groupBy(plays: Play[], key: (meta: any) => string | null): Group[] {
   return [...groups.values()];
 }
 
-// Not every listen is matched to MusicBrainz, so take each detail from the
-// first listen in the group that has it.
-const firstOf = (metas: any[], get: (meta: any) => string): string => metas.map(get).find(Boolean) ?? "";
+// Some of a group's listens may be matched and others not, so take the first
+// link from a matched one, if there is one.
+const bestUrl = (metas: any[], url: (meta: any) => string): string =>
+  metas.filter(isMatched).map(url).find(Boolean) ?? metas.map(url).find(Boolean) ?? "";
 
 const bestArtistName = (metas: any[]): string =>
   metas.map(artistName).find((name) => name !== metas[0].artist_name) ?? metas[0].artist_name;
@@ -221,17 +232,17 @@ export function periodStats(plays: Play[]): PeriodStats {
     artists: top(artists, score, (metas) => ({
       name: bestArtistName(metas),
       artist: "",
-      url: firstOf(metas, artistUrl),
+      url: bestUrl(metas, artistUrl),
     })),
     albums: top(albums, score, (metas) => ({
       name: metas[0].release_name,
       artist: bestArtistName(metas),
-      url: firstOf(metas, albumUrl),
+      url: bestUrl(metas, albumUrl),
     })),
     songs: top(songs, score, (metas) => ({
       name: metas[0].track_name,
       artist: bestArtistName(metas),
-      url: firstOf(metas, trackUrl),
+      url: bestUrl(metas, trackUrl),
     })),
   });
 
