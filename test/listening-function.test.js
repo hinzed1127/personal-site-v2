@@ -60,6 +60,12 @@ describe("parseRecentTrack", () => {
     });
   });
 
+  it("falls back to the Last.fm release ID for cover art", () => {
+    const listen = makeListen("Song", { listened_at: 1700000000, mbid_mapping: { recording_mbid: "rec" } });
+    listen.track_metadata.additional_info = { lastfm_release_mbid: "rel" };
+    expect(parseRecentTrack(listen).image).toBe("https://coverartarchive.org/release/rel/front-500");
+  });
+
   it("tolerates listens without a release or MusicBrainz match", () => {
     const listen = makeListen("Song", { listened_at: 1700000000, release_name: null, mbid_mapping: null });
     expect(parseRecentTrack(listen)).toMatchObject({ album: "", image: "" });

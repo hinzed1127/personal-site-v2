@@ -85,11 +85,13 @@ layout: base.liquid
         Listening stats
         <span id="listening-sidebar-spinner" class="listening-banner__spinner"></span>
       </p>
-      <div class="listening-sidebar__toggle" role="group" aria-label="Rank by">
-        <button type="button" data-metric="time" class="active" aria-pressed="true">Time</button>
-        <button type="button" data-metric="plays" aria-pressed="false">Plays</button>
+      <p id="listening-sort-label" class="listening-sidebar__toggle-label">Sort by:</p>
+      <div class="listening-sidebar__toggle" role="group" aria-labelledby="listening-sort-label">
+        <button type="button" data-metric="time" class="active" aria-pressed="true">Time Listened</button>
+        <button type="button" data-metric="plays" aria-pressed="false">Play Count</button>
       </div>
-      <div class="listening-sidebar__toggle" role="group" aria-label="Period">
+      <p id="listening-range-label" class="listening-sidebar__toggle-label">Time Range:</p>
+      <div class="listening-sidebar__toggle" role="group" aria-labelledby="listening-range-label">
         <button type="button" data-period="week" class="active" aria-pressed="true">Week</button>
         <button type="button" data-period="month" aria-pressed="false">Month</button>
       </div>

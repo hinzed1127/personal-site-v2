@@ -82,13 +82,21 @@ function coverArtUrl(source: any): string {
   return `https://coverartarchive.org/release/${source.caa_release_mbid}/${source.caa_id}-500.jpg`;
 }
 
+// Listens that aren't matched to MusicBrainz can still carry the release ID that
+// Last.fm supplied. There may be no cover for it, so the page hides the image if
+// this URL fails to load.
+function importedCoverArtUrl(meta: any): string {
+  const mbid = meta.additional_info?.lastfm_release_mbid;
+  return mbid ? `https://coverartarchive.org/release/${mbid}/front-500` : "";
+}
+
 function parseTrack(listen: any): NowPlayingTrack {
   const meta = listen.track_metadata;
   return {
     artist: meta.artist_name,
     track: meta.track_name,
     album: meta.release_name ?? "",
-    image: coverArtUrl(meta.mbid_mapping),
+    image: coverArtUrl(meta.mbid_mapping) || importedCoverArtUrl(meta),
   };
 }
 

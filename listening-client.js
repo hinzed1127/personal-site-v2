@@ -83,6 +83,10 @@ if (typeof document !== "undefined") {
       }
     }
 
+    bannerImage.addEventListener("error", () => {
+      bannerImage.hidden = true;
+    });
+
     function renderBanner(d) {
       const isNowPlaying = d.nowPlaying || (d.recentTrack && isWithinLastTenMinutes(d.recentTrack.date));
       const track = d.nowPlaying ?? (d.recentTrack && isWithinLastWeek(d.recentTrack.date) ? d.recentTrack : null);
