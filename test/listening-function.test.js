@@ -65,19 +65,23 @@ describe("parseRecentTrack", () => {
   it("links the track, artist and album", () => {
     const mbid_mapping = { recording_mbid: "rec", release_group_mbid: "rg", artist_mbids: ["art"] };
     expect(parseRecentTrack(makeListen("Song", { listened_at: 1, mbid_mapping })).urls).toEqual({
-      track: "https://listenbrainz.org/track/rec/",
-      artist: "https://listenbrainz.org/artist/art/",
-      album: "https://listenbrainz.org/album/rg/",
+      track: "https://listenbrainz.org/track/rec",
+      artist: "https://listenbrainz.org/artist/art",
+      album: "https://listenbrainz.org/album/rg",
     });
   });
 
-  it("links unmatched listens using the IDs Last.fm supplied", () => {
+  it("links unmatched listens to MusicBrainz, since ListenBrainz may lack pages for them", () => {
     const listen = makeListen("Song", { listened_at: 1 });
-    listen.track_metadata.additional_info = { lastfm_release_mbid: "rel", lastfm_artist_mbid: "art" };
+    listen.track_metadata.additional_info = {
+      lastfm_track_mbid: "rec",
+      lastfm_release_mbid: "rel",
+      lastfm_artist_mbid: "art",
+    };
     expect(parseRecentTrack(listen).urls).toEqual({
-      track: "",
-      artist: "https://listenbrainz.org/artist/art/",
-      album: "https://listenbrainz.org/release/rel/",
+      track: "https://musicbrainz.org/recording/rec",
+      artist: "https://musicbrainz.org/artist/art",
+      album: "https://musicbrainz.org/release/rel",
     });
   });
 
@@ -134,19 +138,25 @@ describe("periodStats", () => {
     matched.track_metadata.mbid_mapping.recording_mbid = "rec";
     const { plays: top } = periodStats(plays(play("Sml", "Live"), matched));
     expect(top.artists).toEqual([
-      { name: "SML", artist: "", plays: 2, minutes: 0, url: "https://listenbrainz.org/artist/abc/" },
+      { name: "SML", artist: "", plays: 2, minutes: 0, url: "https://listenbrainz.org/artist/abc" },
     ]);
     expect(top.albums).toMatchObject([
-      { name: "Live", artist: "SML", plays: 2, url: "https://listenbrainz.org/album/rg-abc/" },
+      { name: "Live", artist: "SML", plays: 2, url: "https://listenbrainz.org/album/rg-abc" },
     ]);
     expect(top.songs).toMatchObject([
-      { name: "Song", artist: "SML", plays: 2, url: "https://listenbrainz.org/track/rec/" },
+      { name: "Song", artist: "SML", plays: 2, url: "https://listenbrainz.org/track/rec" },
     ]);
+  });
+
+  it("prefers a matched listen's link over an unmatched one", () => {
+    const unmatched = play("A", "X", { additional_info: { lastfm_release_mbid: "rel" } });
+    const [album] = periodStats(plays(unmatched, play("A", "X", mapping("A", "a1")))).plays.albums;
+    expect(album.url).toBe("https://listenbrainz.org/album/rg-a1");
   });
 
   it("falls back to the imported Last.fm artist MBID for links", () => {
     const item = play("Sault", "X", { additional_info: { lastfm_artist_mbid: "s1" } });
-    expect(periodStats(plays(item)).plays.artists[0].url).toBe("https://listenbrainz.org/artist/s1/");
+    expect(periodStats(plays(item)).plays.artists[0].url).toBe("https://musicbrainz.org/artist/s1");
   });
 
   it("keeps non-Latin names and same-named albums apart, and skips missing albums", () => {
