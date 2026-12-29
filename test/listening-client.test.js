@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { loadCache, saveCache, isWithinLastWeek, isWithinLastTenMinutes, formatMinutes } from "../listening-client.js";
+import { loadCache, saveCache, isWithinLastWeek, isWithinLastTenMinutes, formatMinutes, isFresh, newest } from "../listening-client.js";
 
 const mockData = {
   nowPlaying: null,
@@ -63,5 +63,24 @@ describe("loadCache / saveCache", () => {
 describe("formatMinutes", () => {
   it("formats minutes and hours", () => {
     expect([0, 45, 60, 193].map(formatMinutes)).toEqual(["<1m", "45m", "1h", "3h 13m"]);
+  });
+});
+
+describe("choosing data to show before the API responds", () => {
+  const hoursOld = (hours) => ({ fetchedAt: Date.now() - hours * 60 * 60 * 1000 });
+
+  it("picks the newer of build and cached data, whichever exists", () => {
+    const [older, newer] = [hoursOld(5), hoursOld(1)];
+    expect(newest(older, newer)).toBe(newer);
+    expect(newest(newer, older)).toBe(newer);
+    expect(newest(null, older)).toBe(older);
+    expect(newest(older, null)).toBe(older);
+    expect(newest(null, null)).toBeNull();
+  });
+
+  it("treats missing or days-old data as stale", () => {
+    expect(isFresh(hoursOld(1))).toBe(true);
+    expect(isFresh(hoursOld(72))).toBe(false);
+    expect(isFresh(null)).toBe(false);
   });
 });

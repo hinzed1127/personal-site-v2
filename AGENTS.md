@@ -21,7 +21,7 @@ bun run add-album # Scaffold a new album entry
 - `quotes/` — quote entries; interleaved with links by date on `/links/` via the `linkStream` collection
 - `listening/` — music listening entries
 - `_includes/` — Liquid templates (base.liquid, post.liquid, etc.)
-- `_data/` — Eleventy global data (metadata.json, listening.ts)
+- `_data/` — Eleventy global data (metadata.json, listening.js — listening stats embedded at build time)
 - `netlify/functions/` — Netlify Functions (listening.ts — ListenBrainz API proxy)
 - `.eleventy.js` — Eleventy config: collections, filters, plugins, transforms
 - `_site/` — build output (gitignored)

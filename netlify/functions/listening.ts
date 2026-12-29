@@ -7,15 +7,10 @@ const LAST_GOOD_KEY = "last-good-v2";
 // Past this, the weekly numbers would be misleading, so show the error instead.
 const LAST_GOOD_MAX_AGE_MS = 2 * 24 * 60 * 60 * 1000;
 
-interface LastGood {
-  savedAt: number;
-  data: ListeningResponse;
-}
-
 // Storage is only a safety net, so problems with it are logged, never thrown.
 async function saveLastGood(data: ListeningResponse): Promise<void> {
   try {
-    await getStore("listening").setJSON(LAST_GOOD_KEY, { savedAt: Date.now(), data } satisfies LastGood);
+    await getStore("listening").setJSON(LAST_GOOD_KEY, data);
   } catch (err) {
     console.error(err);
   }
@@ -23,10 +18,10 @@ async function saveLastGood(data: ListeningResponse): Promise<void> {
 
 async function loadLastGood(): Promise<ListeningResponse | null> {
   try {
-    const saved: LastGood | null = await getStore("listening").get(LAST_GOOD_KEY, { type: "json" });
-    if (!saved || Date.now() - saved.savedAt > LAST_GOOD_MAX_AGE_MS) return null;
+    const saved: ListeningResponse | null = await getStore("listening").get(LAST_GOOD_KEY, { type: "json" });
+    if (!saved || Date.now() - saved.fetchedAt > LAST_GOOD_MAX_AGE_MS) return null;
     // Whatever was playing back then isn't playing now.
-    return { ...saved.data, nowPlaying: null };
+    return { ...saved, nowPlaying: null };
   } catch (err) {
     console.error(err);
     return null;

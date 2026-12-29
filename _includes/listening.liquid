@@ -3,58 +3,30 @@ layout: base.liquid
 ---
 
 {% assign buildData = listening %}
-{% assign buildTrack = buildData.nowPlaying | default: buildData.recentTrack %}
 
 <div class="listening-layout">
   <main class="listening-feed">
     <div class="listening-feed__header">
-      {% if buildTrack %}
-        <div id="listening-now-playing" class="listening-now-playing">
-          <div class="listening-banner__stamp">
-            <div id="listening-banner" class="listening-banner">
-              <span id="listening-banner-label" class="listening-banner__label">
-                <span id="listening-banner-label-text">{% if buildData.nowPlaying %}Now Playing{% else %}Recently Played{% endif %}</span>
-                <span id="listening-banner-spinner" class="listening-banner__spinner"></span>
-              </span>
-              <div class="listening-banner__row">
-                <div class="listening-banner__left">
-                  {% if buildTrack.image %}
-                    <img id="listening-banner-image" class="listening-banner__image" src="{{ buildTrack.image }}" alt="{{ buildTrack.album }} album art">
-                  {% else %}
-                    <img id="listening-banner-image" class="listening-banner__image" src="" alt="" hidden>
-                  {% endif %}
-                </div>
-                <div class="listening-banner__right">
-                  <span id="listening-banner-track" class="listening-banner__track">{{ buildTrack.track }}</span>
-                  <span id="listening-banner-artist" class="listening-banner__artist">{{ buildTrack.artist }}</span>
-                  <em id="listening-banner-album" class="listening-banner__album">{{ buildTrack.album }}</em>
-                </div>
+      <div id="listening-now-playing" class="listening-now-playing" hidden>
+        <div class="listening-banner__stamp">
+          <div id="listening-banner" class="listening-banner" hidden>
+            <span id="listening-banner-label" class="listening-banner__label">
+              <span id="listening-banner-label-text"></span>
+              <span id="listening-banner-spinner" class="listening-banner__spinner"></span>
+            </span>
+            <div class="listening-banner__row">
+              <div class="listening-banner__left">
+                <img id="listening-banner-image" class="listening-banner__image" src="" alt="" hidden>
+              </div>
+              <div class="listening-banner__right">
+                <span id="listening-banner-track" class="listening-banner__track"></span>
+                <span id="listening-banner-artist" class="listening-banner__artist"></span>
+                <em id="listening-banner-album" class="listening-banner__album"></em>
               </div>
             </div>
           </div>
         </div>
-      {% else %}
-        <div id="listening-now-playing" class="listening-now-playing" hidden>
-          <div class="listening-banner__stamp">
-            <div id="listening-banner" class="listening-banner" hidden>
-              <span id="listening-banner-label" class="listening-banner__label">
-                <span id="listening-banner-label-text"></span>
-                <span id="listening-banner-spinner" class="listening-banner__spinner"></span>
-              </span>
-              <div class="listening-banner__row">
-                <div class="listening-banner__left">
-                  <img id="listening-banner-image" class="listening-banner__image" src="" alt="" hidden>
-                </div>
-                <div class="listening-banner__right">
-                  <span id="listening-banner-track" class="listening-banner__track"></span>
-                  <span id="listening-banner-artist" class="listening-banner__artist"></span>
-                  <em id="listening-banner-album" class="listening-banner__album"></em>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      {% endif %}
+      </div>
     </div>
 
     <div class="listening-intro">
@@ -108,11 +80,7 @@ layout: base.liquid
   </main>
 
   <aside class="listening-sidebar">
-    {% if buildData %}
-      <div id="listening-sidebar-content">
-    {% else %}
-      <div id="listening-sidebar-content" hidden>
-    {% endif %}
+    <div id="listening-sidebar-content" hidden>
       <p class="listening-sidebar__stats-label">
         Listening stats
         <span id="listening-sidebar-spinner" class="listening-banner__spinner"></span>
@@ -141,7 +109,8 @@ layout: base.liquid
 </div>
 
 {% if buildData %}
-  <script id="listening-build-data" type="application/json">{{ buildData | json }}</script>
+  {% comment %} Escape "<" so a track title can't close the script tag {% endcomment %}
+  <script id="listening-build-data" type="application/json">{{ buildData | json | replace: "<", "\\u003c" }}</script>
 {% endif %}
 
 <script type="module" src="/vendor/listening-client.js"></script>
