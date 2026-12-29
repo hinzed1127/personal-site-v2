@@ -49,6 +49,8 @@ export interface PeriodStats {
 }
 
 export interface ListeningResponse {
+  /** When this was fetched, in epoch milliseconds. */
+  fetchedAt: number;
   nowPlaying: NowPlayingTrack | null;
   recentTrack: RecentTrack | null;
   stats: { week: PeriodStats; month: PeriodStats };
@@ -323,6 +325,7 @@ export async function fetchListeningData(config: ListenBrainzConfig): Promise<Li
   const weekCount = month.filter((l) => l.listened_at >= weekCutoff).length;
 
   return {
+    fetchedAt: Date.now(),
     nowPlaying,
     recentTrack: parseRecentTrack(listens[0]),
     stats: { week: periodStats(plays.slice(0, weekCount)), month: periodStats(plays) },

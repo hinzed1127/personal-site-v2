@@ -28,6 +28,17 @@ export function isWithinLastTenMinutes(uts) {
   return Date.now() / 1000 - parseInt(uts, 10) < TEN_MINUTES_SECS;
 }
 
+// Past this, the numbers are too old to stand in for a failed update.
+export function isFresh(data) {
+  const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
+  return Boolean(data) && Date.now() - data.fetchedAt < TWO_DAYS_MS;
+}
+
+export function newest(a, b) {
+  if (!a || !b) return a ?? b;
+  return a.fetchedAt >= b.fetchedAt ? a : b;
+}
+
 export function formatMinutes(minutes) {
   if (minutes < 1) return "<1m";
   if (minutes < 60) return `${minutes}m`;
@@ -135,23 +146,13 @@ if (typeof document !== "undefined") {
       renderSidebar(data);
     }
 
-    // Build-time data embedded in the page takes priority over localStorage —
-    // it's fresher (as of the last deploy) and saves a cache read on first visit.
+    // Until the API responds, show the newer of the stats embedded at build time
+    // and the ones cached on the last visit.
     const buildDataEl = document.getElementById("listening-build-data");
-    const buildData = buildDataEl ? JSON.parse(buildDataEl.textContent) : null;
-
-    if (buildData) {
-      // Seed localStorage so subsequent visits get instant data even between deploys
-      saveCache(buildData);
-      currentData = buildData;
-      renderSidebar(buildData);
+    const initial = newest(buildDataEl && JSON.parse(buildDataEl.textContent), loadCache());
+    if (initial) {
+      renderAll(initial);
       sidebarLoading?.remove();
-    } else {
-      // No build data — render from localStorage immediately if available
-      const cached = loadCache();
-      if (cached) {
-        renderAll(cached);
-      }
     }
 
     try {
@@ -163,10 +164,7 @@ if (typeof document !== "undefined") {
       saveCache(data);
       renderAll(data);
     } catch (_err) {
-      // Build-time stats come from a successful build, so keep them. Cached
-      // stats can be arbitrarily old (or empty) during a long outage, so they
-      // don't suppress the error.
-      if (!buildData) {
+      if (!isFresh(initial)) {
         sidebarContent.hidden = true;
         sidebarError.hidden = false;
       }
