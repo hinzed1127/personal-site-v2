@@ -40,6 +40,7 @@ describe("parseNowPlaying", () => {
       artist: "Artist",
       album: "Album",
       image: "",
+      urls: { track: "", artist: "", album: "" },
     });
   });
 });
@@ -56,7 +57,27 @@ describe("parseRecentTrack", () => {
       artist: "Artist",
       album: "Album",
       image: CAA_URL,
+      urls: { track: "", artist: "", album: "" },
       date: "1700000000",
+    });
+  });
+
+  it("links the track, artist and album", () => {
+    const mbid_mapping = { recording_mbid: "rec", release_group_mbid: "rg", artist_mbids: ["art"] };
+    expect(parseRecentTrack(makeListen("Song", { listened_at: 1, mbid_mapping })).urls).toEqual({
+      track: "https://listenbrainz.org/track/rec/",
+      artist: "https://listenbrainz.org/artist/art/",
+      album: "https://listenbrainz.org/album/rg/",
+    });
+  });
+
+  it("links unmatched listens using the IDs Last.fm supplied", () => {
+    const listen = makeListen("Song", { listened_at: 1 });
+    listen.track_metadata.additional_info = { lastfm_release_mbid: "rel", lastfm_artist_mbid: "art" };
+    expect(parseRecentTrack(listen).urls).toEqual({
+      track: "",
+      artist: "https://listenbrainz.org/artist/art/",
+      album: "https://listenbrainz.org/release/rel/",
     });
   });
 

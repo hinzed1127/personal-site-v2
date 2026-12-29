@@ -21,6 +21,8 @@ export interface NowPlayingTrack {
   track: string;
   album: string;
   image: string;
+  /** ListenBrainz pages; empty when the listen has no ID to link with. */
+  urls: { track: string; artist: string; album: string };
 }
 
 export interface RecentTrack extends NowPlayingTrack {
@@ -75,6 +77,15 @@ export function configFromEnv(): ListenBrainzConfig | null {
   };
 }
 
+const pageUrl = (page: string, mbid: string | undefined): string => (mbid ? `${SITE_BASE}/${page}/${mbid}/` : "");
+
+const trackUrl = (meta: any): string => pageUrl("track", meta.mbid_mapping?.recording_mbid);
+
+// ListenBrainz redirects release pages to their album.
+const albumUrl = (meta: any): string =>
+  pageUrl("album", meta.mbid_mapping?.release_group_mbid) ||
+  pageUrl("release", meta.additional_info?.lastfm_release_mbid);
+
 // Listens and lookup results both carry the same two Cover Art
 // Archive fields.
 function coverArtUrl(source: any): string {
@@ -97,6 +108,7 @@ function parseTrack(listen: any): NowPlayingTrack {
     track: meta.track_name,
     album: meta.release_name ?? "",
     image: coverArtUrl(meta.mbid_mapping) || importedCoverArtUrl(meta),
+    urls: { track: trackUrl(meta), artist: artistUrl(meta), album: albumUrl(meta) },
   };
 }
 
@@ -191,8 +203,6 @@ const firstOf = (metas: any[], get: (meta: any) => string): string => metas.map(
 const bestArtistName = (metas: any[]): string =>
   metas.map(artistName).find((name) => name !== metas[0].artist_name) ?? metas[0].artist_name;
 
-const pageUrl = (page: string, mbid: string | undefined): string => (mbid ? `${SITE_BASE}/${page}/${mbid}/` : "");
-
 export function periodStats(plays: Play[]): PeriodStats {
   const artists = groupBy(plays, (m) => normalize(m.artist_name));
   const albums = groupBy(plays, albumKey);
@@ -216,12 +226,12 @@ export function periodStats(plays: Play[]): PeriodStats {
     albums: top(albums, score, (metas) => ({
       name: metas[0].release_name,
       artist: bestArtistName(metas),
-      url: firstOf(metas, (m) => pageUrl("album", m.mbid_mapping?.release_group_mbid)),
+      url: firstOf(metas, albumUrl),
     })),
     songs: top(songs, score, (metas) => ({
       name: metas[0].track_name,
       artist: bestArtistName(metas),
-      url: firstOf(metas, (m) => pageUrl("track", m.mbid_mapping?.recording_mbid)),
+      url: firstOf(metas, trackUrl),
     })),
   });
 

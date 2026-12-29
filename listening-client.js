@@ -87,15 +87,27 @@ if (typeof document !== "undefined") {
       bannerImage.hidden = true;
     });
 
+    // Plain text when there's no page to link to.
+    function linkOrText(text, url) {
+      const el = document.createElement(url ? "a" : "span");
+      el.textContent = text;
+      if (url) {
+        el.href = url;
+        el.target = "_blank";
+        el.rel = "noopener";
+      }
+      return el;
+    }
+
     function renderBanner(d) {
       const isNowPlaying = d.nowPlaying || (d.recentTrack && isWithinLastTenMinutes(d.recentTrack.date));
       const track = d.nowPlaying ?? (d.recentTrack && isWithinLastWeek(d.recentTrack.date) ? d.recentTrack : null);
       if (!track) return;
 
       document.getElementById("listening-banner-label-text").textContent = isNowPlaying ? "Now Playing" : "Recently Played";
-      bannerTrack.textContent = track.track;
-      bannerArtist.textContent = track.artist;
-      bannerAlbum.textContent = track.album;
+      bannerTrack.replaceChildren(linkOrText(track.track, track.urls?.track));
+      bannerArtist.replaceChildren(linkOrText(track.artist, track.urls?.artist));
+      bannerAlbum.replaceChildren(linkOrText(track.album, track.urls?.album));
       bannerImage.src = track.image ?? "";
       bannerImage.alt = track.image ? `${track.album} album art` : "";
       bannerImage.hidden = !track.image;
@@ -112,14 +124,7 @@ if (typeof document !== "undefined") {
 
       const title = document.createElement("span");
       title.className = "title";
-      const name = document.createElement(item.url ? "a" : "span");
-      name.textContent = item.name;
-      if (item.url) {
-        name.href = item.url;
-        name.target = "_blank";
-        name.rel = "noopener";
-      }
-      title.append(name);
+      title.append(linkOrText(item.name, item.url));
       if (item.artist) {
         const artist = document.createElement("span");
         artist.className = "artist";
