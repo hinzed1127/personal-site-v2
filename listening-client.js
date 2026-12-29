@@ -1,4 +1,5 @@
-const CACHE_KEY = "listening-data";
+// Bump the version when the /api/listening response changes shape.
+const CACHE_KEY = "listening-data-v2";
 
 export function loadCache() {
   try {
@@ -27,6 +28,13 @@ export function isWithinLastTenMinutes(uts) {
   return Date.now() / 1000 - parseInt(uts, 10) < TEN_MINUTES_SECS;
 }
 
+export function formatMinutes(minutes) {
+  if (minutes < 1) return "<1m";
+  if (minutes < 60) return `${minutes}m`;
+  const rest = minutes % 60;
+  return rest ? `${Math.floor(minutes / 60)}h ${rest}m` : `${minutes / 60}h`;
+}
+
 // Guard allows this file to be imported as an ES module in Node/Vitest
 if (typeof document !== "undefined") {
   (async function () {
@@ -40,26 +48,29 @@ if (typeof document !== "undefined") {
     const sidebarContent = document.getElementById("listening-sidebar-content");
     const sidebarError = document.getElementById("listening-sidebar-error");
     const sidebarLoading = document.getElementById("listening-sidebar-loading");
-    const artistsList = document.getElementById("listening-top-artists");
-    const albumsList = document.getElementById("listening-top-albums");
-    const weekBtn = document.getElementById("listening-week-btn");
-    const monthBtn = document.getElementById("listening-month-btn");
+    const lists = {
+      artists: document.getElementById("listening-top-artists"),
+      albums: document.getElementById("listening-top-albums"),
+      songs: document.getElementById("listening-top-songs"),
+    };
 
-    let currentPeriod = "week";
+    const selected = { metric: "time", period: "week" };
     let currentData = null;
 
-    weekBtn.addEventListener("click", () => {
-      currentPeriod = "week";
-      weekBtn.classList.add("active");
-      monthBtn.classList.remove("active");
-      if (currentData) renderSidebar(currentData, "week");
-    });
-    monthBtn.addEventListener("click", () => {
-      currentPeriod = "month";
-      monthBtn.classList.add("active");
-      weekBtn.classList.remove("active");
-      if (currentData) renderSidebar(currentData, "month");
-    });
+    // Each toggle button names the setting it changes, e.g. data-metric="time".
+    for (const setting of Object.keys(selected)) {
+      const buttons = document.querySelectorAll(`.listening-sidebar__toggle button[data-${setting}]`);
+      for (const button of buttons) {
+        button.addEventListener("click", () => {
+          selected[setting] = button.dataset[setting];
+          for (const b of buttons) {
+            b.classList.toggle("active", b === button);
+            b.setAttribute("aria-pressed", String(b === button));
+          }
+          if (currentData) renderSidebar(currentData);
+        });
+      }
+    }
 
     function renderBanner(d) {
       const isNowPlaying = d.nowPlaying || (d.recentTrack && isWithinLastTenMinutes(d.recentTrack.date));
@@ -77,26 +88,51 @@ if (typeof document !== "undefined") {
       nowPlayingWrapper.hidden = false;
     }
 
-    function renderSidebar(data, period) {
-      const artists = data.topArtists[period] ?? [];
-      const albums = data.topAlbums[period] ?? [];
+    function renderItem(item, index) {
+      const li = document.createElement("li");
 
-      artistsList.innerHTML = artists
-        .slice(0, 5)
-        .map((a, i) => `<li><span class="rank">${i + 1}</span> ${a.url ? `<a href="${a.url}" target="_blank" rel="noopener">${a.name}</a>` : a.name}</li>`)
-        .join("");
+      const rank = document.createElement("span");
+      rank.className = "rank";
+      rank.textContent = index + 1;
 
-      albumsList.innerHTML = albums
-        .slice(0, 5)
-        .map((a, i) => `<li><span class="rank">${i + 1}</span> ${a.url ? `<a href="${a.url}" target="_blank" rel="noopener">${a.name}</a>` : a.name}</li>`)
-        .join("");
+      const title = document.createElement("span");
+      title.className = "title";
+      const name = document.createElement(item.url ? "a" : "span");
+      name.textContent = item.name;
+      if (item.url) {
+        name.href = item.url;
+        name.target = "_blank";
+        name.rel = "noopener";
+      }
+      title.append(name);
+      if (item.artist) {
+        const artist = document.createElement("span");
+        artist.className = "artist";
+        artist.textContent = item.artist;
+        title.append(artist);
+      }
+
+      const amount = document.createElement("span");
+      amount.className = "amount";
+      amount.textContent =
+        selected.metric === "time" ? formatMinutes(item.minutes) : `${item.plays} ${item.plays === 1 ? "play" : "plays"}`;
+
+      li.append(rank, title, amount);
+      return li;
+    }
+
+    function renderSidebar(data) {
+      const top = data.stats[selected.period][selected.metric];
+      for (const [kind, list] of Object.entries(lists)) {
+        list.replaceChildren(...top[kind].map(renderItem));
+      }
     }
 
     function renderAll(data) {
       currentData = data;
       renderBanner(data);
       sidebarContent.hidden = false;
-      renderSidebar(data, currentPeriod);
+      renderSidebar(data);
     }
 
     // Build-time data embedded in the page takes priority over localStorage —
@@ -107,6 +143,8 @@ if (typeof document !== "undefined") {
     if (buildData) {
       // Seed localStorage so subsequent visits get instant data even between deploys
       saveCache(buildData);
+      currentData = buildData;
+      renderSidebar(buildData);
       sidebarLoading?.remove();
     } else {
       // No build data — render from localStorage immediately if available

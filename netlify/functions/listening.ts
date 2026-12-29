@@ -2,7 +2,8 @@ import type { Context } from "@netlify/functions";
 import { getStore } from "@netlify/blobs";
 import { configFromEnv, fetchListeningData, type ListeningResponse } from "../../lib/listenbrainz.ts";
 
-const LAST_GOOD_KEY = "last-good";
+// Bump the version when ListeningResponse changes shape.
+const LAST_GOOD_KEY = "last-good-v2";
 // Past this, the weekly numbers would be misleading, so show the error instead.
 const LAST_GOOD_MAX_AGE_MS = 2 * 24 * 60 * 60 * 1000;
 

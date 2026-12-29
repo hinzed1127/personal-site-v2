@@ -1,11 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { loadCache, saveCache, isWithinLastWeek, isWithinLastTenMinutes } from "../listening-client.js";
+import { loadCache, saveCache, isWithinLastWeek, isWithinLastTenMinutes, formatMinutes } from "../listening-client.js";
 
 const mockData = {
   nowPlaying: null,
   recentTrack: { track: "Song", artist: "Artist", album: "Album", image: "", date: "1700000000" },
-  topArtists: { week: [], month: [] },
-  topAlbums: { week: [], month: [] },
+  stats: {},
 };
 
 // Minimal localStorage stub
@@ -56,7 +55,13 @@ describe("loadCache / saveCache", () => {
   });
 
   it("returns null when localStorage contains invalid JSON", () => {
-    mockLocalStorage.setItem("listening-data", "not-json{{{");
+    mockLocalStorage.setItem("listening-data-v2", "not-json{{{");
     expect(loadCache()).toBeNull();
+  });
+});
+
+describe("formatMinutes", () => {
+  it("formats minutes and hours", () => {
+    expect([0, 45, 60, 193].map(formatMinutes)).toEqual(["<1m", "45m", "1h", "3h 13m"]);
   });
 });

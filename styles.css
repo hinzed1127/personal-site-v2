@@ -404,6 +404,10 @@ article lite-youtube {
   position: sticky;
   top: 0.5em;
   align-self: start;
+  /* Taller than many screens, so let it scroll while stuck */
+  max-height: calc(100vh - 1em);
+  overflow-y: auto;
+  box-sizing: border-box;
   background: var(--lavender);
   border: 1px solid var(--silver);
   border-radius: 1em;
@@ -421,6 +425,7 @@ article lite-youtube {
   .listening-sidebar {
     position: static;
     order: -1;
+    max-height: none;
   }
 }
 
@@ -474,6 +479,9 @@ article lite-youtube {
 }
 
 .listening-sidebar li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
   padding: 0.2em 0;
   border-bottom: 1px solid var(--silver);
 }
@@ -481,7 +489,24 @@ article lite-youtube {
 .listening-sidebar .rank {
   color: var(--gray);
   font-size: 0.8em;
-  margin-right: 0.3em;
+}
+
+.listening-sidebar .title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.listening-sidebar .artist {
+  display: block;
+  font-size: 0.85em;
+  color: var(--dark-gray);
+}
+
+.listening-sidebar .amount {
+  font-size: 0.85em;
+  color: var(--dark-gray);
+  white-space: nowrap;
 }
 
 .album-card {
